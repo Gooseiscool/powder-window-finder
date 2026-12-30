@@ -1,3 +1,5 @@
+import { safeFetchJson } from '../httpSafe.js';
+
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -127,22 +129,16 @@ export async function fetchSnotel(resorts) {
   });
 
   const base = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data';
-  const [dailyRes, hourlyRes] = await Promise.all([
-    fetch(`${base}?${dailyParams.toString()}`, {
-      headers: { 'User-Agent': 'PowderWindowFinder/1.0' },
-      signal: AbortSignal.timeout(12_000)
+  const [dailyRows, hourlyRows] = await Promise.all([
+    safeFetchJson(`${base}?${dailyParams.toString()}`, {
+      timeoutMs: 12_000,
+      maxBytes: 1024 * 1024
     }),
-    fetch(`${base}?${hourlyParams.toString()}`, {
-      headers: { 'User-Agent': 'PowderWindowFinder/1.0' },
-      signal: AbortSignal.timeout(12_000)
-    }).catch(() => null)
+    safeFetchJson(`${base}?${hourlyParams.toString()}`, {
+      timeoutMs: 12_000,
+      maxBytes: 1024 * 1024
+    }).catch(() => [])
   ]);
-
-  if (!dailyRes.ok) {
-    throw new Error(`NRCS SNOTEL daily HTTP ${dailyRes.status}`);
-  }
-  const dailyRows = await dailyRes.json();
-  const hourlyRows = hourlyRes?.ok ? await hourlyRes.json() : [];
 
   const dailyMap = new Map((Array.isArray(dailyRows) ? dailyRows : []).map(r => [r.stationTriplet, r]));
   const hourlyMap = new Map((Array.isArray(hourlyRows) ? hourlyRows : []).map(r => [r.stationTriplet, r]));

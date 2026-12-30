@@ -1,3 +1,5 @@
+import { safeFetchJson, redactSecrets } from '../httpSafe.js';
+
 const WSDOT_GIS_URL =
   'https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoMtPassReports/FeatureServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&f=json';
 
@@ -11,7 +13,8 @@ export function normalizePassName(name) {
 function cleanText(val) {
   return String(val ?? '')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .slice(0, 500);
 }
 
 function combineDirections(dir1, msg1, dir2, msg2) {
@@ -42,14 +45,10 @@ function parseWsdotDotNetDate(val) {
 async function fetchViaOfficialApi(accessCode) {
   const params = new URLSearchParams({ AccessCode: accessCode });
   const url = `https://wsdot.wa.gov/Traffic/api/MountainPassConditions/MountainPassConditionsREST.svc/GetMountainPassConditionsAsJson?${params.toString()}`;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'PowderWindowFinder/1.0' },
-    signal: AbortSignal.timeout(10_000)
+  const rows = await safeFetchJson(url, {
+    timeoutMs: 10_000,
+    maxBytes: 1024 * 1024
   });
-  if (!res.ok) {
-    throw new Error(`WSDOT REST API HTTP ${res.status}`);
-  }
-  const rows = await res.json();
   if (!Array.isArray(rows) || rows.length === 0) {
     throw new Error('WSDOT REST API returned empty pass list');
   }
@@ -76,14 +75,10 @@ async function fetchViaOfficialApi(accessCode) {
 }
 
 async function fetchViaPublicGis() {
-  const res = await fetch(WSDOT_GIS_URL, {
-    headers: { 'User-Agent': 'PowderWindowFinder/1.0' },
-    signal: AbortSignal.timeout(10_000)
+  const data = await safeFetchJson(WSDOT_GIS_URL, {
+    timeoutMs: 10_000,
+    maxBytes: 1024 * 1024
   });
-  if (!res.ok) {
-    throw new Error(`WSDOT GIS HTTP ${res.status}`);
-  }
-  const data = await res.json();
   const features = data?.features;
   if (!Array.isArray(features) || features.length === 0) {
     throw new Error('WSDOT GIS returned empty pass features');
@@ -116,7 +111,7 @@ export async function fetchWsdot(resorts) {
     try {
       byName = await fetchViaOfficialApi(accessCode);
     } catch (err) {
-      console.warn('[wsdot] official REST API failed, falling back to public GIS:', err.message);
+      console.warn('[wsdot] official REST API failed, falling back to public GIS:', redactSecrets(err?.message || 'unknown error'));
     }
   }
   if (!byName) {

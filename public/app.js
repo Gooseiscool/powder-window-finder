@@ -210,8 +210,55 @@
 
   const charts = {};
 
+  const VALID_RESORT_IDS = new Set(FALLBACK_RESORTS.map(r => r.id));
+
   function escapeHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  function safeExternalUrl(rawUrl, fallback = 'https://nwac.us/forecasts/avalanche') {
+    if (typeof rawUrl !== 'string' || !rawUrl.trim()) return fallback;
+    try {
+      const u = new URL(rawUrl.trim());
+      if (u.protocol !== 'https:' || u.username || u.password) return fallback;
+      return u.toString();
+    } catch {
+      return fallback;
+    }
+  }
+
+  function safeNum(val, fallback = 0, min = -Infinity, max = Infinity) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function sanitizeWeights(raw) {
+    return {
+      snow: safeNum(raw?.snow, DEFAULT_WEIGHTS.snow, 5, 75),
+      freeze: safeNum(raw?.freeze, DEFAULT_WEIGHTS.freeze, 5, 75),
+      wind: safeNum(raw?.wind, DEFAULT_WEIGHTS.wind, 5, 75),
+      temp: safeNum(raw?.temp, DEFAULT_WEIGHTS.temp, 5, 75)
+    };
+  }
+
+  function sanitizeAlertRule(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = String(raw.name ?? '').trim().slice(0, 80);
+    if (!name) return null;
+    const id = String(raw.id ?? `rule-${Date.now()}`).trim().slice(0, 64) || `rule-${Date.now()}`;
+    const resortIdRaw = String(raw.resortId ?? 'all');
+    const resortId = resortIdRaw === 'all' || VALID_RESORT_IDS.has(resortIdRaw) ? resortIdRaw : 'all';
+    return {
+      id,
+      name,
+      resortId,
+      minSnow72: safeNum(raw.minSnow72, 0, 0, 100),
+      maxWind: safeNum(raw.maxWind, 25, 5, 100),
+      maxFreezeFt: safeNum(raw.maxFreezeFt, 4500, 0, 15000),
+      maxAvy: Math.round(safeNum(raw.maxAvy, 3, 1, 5)),
+      enabled: Boolean(raw.enabled)
+    };
   }
 
   function snowStyle(category) {
@@ -345,8 +392,10 @@
 
     try {
       const rawA = safeGet(STORAGE_KEY_ALERTS);
-      state.alerts = rawA ? JSON.parse(rawA) : DEFAULT_ALERTS.map(a => ({ ...a }));
-      if (!Array.isArray(state.alerts)) state.alerts = DEFAULT_ALERTS.map(a => ({ ...a }));
+      const parsedA = rawA ? JSON.parse(rawA) : null;
+      state.alerts = Array.isArray(parsedA)
+        ? parsedA.map(sanitizeAlertRule).filter(Boolean).slice(0, 50)
+        : DEFAULT_ALERTS.map(a => ({ ...a }));
     } catch {
       state.alerts = DEFAULT_ALERTS.map(a => ({ ...a }));
     }
@@ -355,9 +404,10 @@
       const rawW = safeGet(STORAGE_KEY_WEIGHTS);
       if (rawW) {
         const pw = JSON.parse(rawW);
-        if (pw && typeof pw.snow === 'number') {
-          state.weights = { ...pw };
-          state.btWeights = { ...pw };
+        if (pw && typeof pw === 'object') {
+          const cleanW = sanitizeWeights(pw);
+          state.weights = { ...cleanW };
+          state.btWeights = { ...cleanW };
         }
       }
     } catch {}
@@ -599,11 +649,11 @@
       acres: r.acres,
       avgSnowIn: r.avgSnowIn,
       liftsTotal: r.liftsTotal,
-      website: r.website,
+      website: safeExternalUrl(r.website, FALLBACK_RESORTS.find(fr => fr.id === r.id)?.website || 'https://nwac.us/forecasts/avalanche'),
       nwacZone: r.avy?.zoneName || '',
-      nwacUrl: r.avy?.url || 'https://nwac.us/forecasts/avalanche',
+      nwacUrl: safeExternalUrl(r.avy?.url, 'https://nwac.us/forecasts/avalanche'),
       passName: r.pass?.passName || '',
-      passUrl: r.pass?.passUrl || 'https://wsdot.com/travel/real-time/mountainpasses/',
+      passUrl: safeExternalUrl(r.pass?.passUrl, 'https://wsdot.com/travel/real-time/mountainpasses/'),
       baseDepthMidIn: r.baseDepthMidIn,
       baseReportedIn: r.baseReportedIn,
       summitReportedIn: r.summitReportedIn,
@@ -875,14 +925,14 @@
               </div>
             </div>
             <div class="text-right shrink-0">
-              <div class="text-base font-semibold text-sky-700 dark:text-sky-300 tabular-nums leading-none">${m.snowIn ?? 0}"</div>
+              <div class="text-base font-semibold text-sky-700 dark:text-sky-300 tabular-nums leading-none">${safeNum(m.snowIn, 0, 0, 500)}"</div>
               <div class="text-[9px] font-semibold uppercase text-slate-500 dark:text-slate-400 mt-0.5">${windowKey === 'next24h' ? '24h' : '72h'} snow</div>
             </div>
           </div>
           <div class="grid grid-cols-3 gap-1.5 text-[11px] text-slate-800 dark:text-slate-200">
-            <div><span class="text-[10px] text-slate-600 dark:text-slate-400 block">Temp</span><span class="font-semibold tabular-nums">${m.tempF ?? '—'}°F</span></div>
-            <div><span class="text-[10px] text-slate-600 dark:text-slate-400 block">Wind / Gust</span><span class="font-semibold tabular-nums">${m.windMph ?? '—'}/${m.gustMph ?? '—'}</span></div>
-            <div><span class="text-[10px] text-slate-600 dark:text-slate-400 block">Rain</span><span class="font-semibold tabular-nums">${m.rainIn ?? 0}"</span></div>
+            <div><span class="text-[10px] text-slate-600 dark:text-slate-400 block">Temp</span><span class="font-semibold tabular-nums">${m.tempF != null ? escapeHtml(m.tempF) : '—'}°F</span></div>
+            <div><span class="text-[10px] text-slate-600 dark:text-slate-400 block">Wind / Gust</span><span class="font-semibold tabular-nums">${m.windMph != null ? escapeHtml(m.windMph) : '—'}/${m.gustMph != null ? escapeHtml(m.gustMph) : '—'}</span></div>
+            <div><span class="text-[10px] text-slate-600 dark:text-slate-400 block">Rain</span><span class="font-semibold tabular-nums">${safeNum(m.rainIn, 0, 0, 50)}"</span></div>
           </div>
           <p class="text-[11px] text-slate-700 dark:text-slate-300/85 leading-snug">${escapeHtml(st.summary)}</p>
         </div>
@@ -920,7 +970,7 @@
         <span>${escapeHtml(bw.bandLabel)}</span>
         <span class="opacity-60">·</span>
         <span>${escapeHtml(bw.rangeLabel)}</span>
-        <span class="tabular-nums opacity-80">(${bw.cumulativeFreshIn}" fresh · Q${bw.qualityScore})</span>
+        <span class="tabular-nums opacity-80">(${safeNum(bw.cumulativeFreshIn, 0, 0, 500)}" fresh · Q${Math.round(safeNum(bw.qualityScore, 0, 0, 100))})</span>
       </span>`;
     } else {
       pillEl.innerHTML = '';
@@ -1013,15 +1063,15 @@
             </div>
           </div>
           <div class="text-right shrink-0">
-            <div class="text-lg font-semibold tabular-nums leading-none ${scoreColor(band.qualityScore).text}">Q${band.qualityScore}</div>
+            <div class="text-lg font-semibold tabular-nums leading-none ${scoreColor(safeNum(band.qualityScore, 0, 0, 100)).text}">Q${Math.round(safeNum(band.qualityScore, 0, 0, 100))}</div>
             <div class="text-[9px] font-semibold uppercase text-slate-500 dark:text-slate-400 mt-0.5">quality</div>
           </div>
         </div>
         <div class="grid grid-cols-4 gap-1.5 text-[10px]">
-          <div><span class="text-slate-600 dark:text-slate-400 block">New / Fresh</span><span class="font-semibold tabular-nums text-slate-900 dark:text-white">${m.snowIn ?? 0}" / ${m.cumulativeFreshIn ?? 0}"</span></div>
-          <div><span class="text-slate-600 dark:text-slate-400 block">Temp</span><span class="font-semibold tabular-nums text-slate-900 dark:text-white">${m.tempF ?? '—'}°F</span></div>
-          <div><span class="text-slate-600 dark:text-slate-400 block">Wind / Gust</span><span class="font-semibold tabular-nums text-slate-900 dark:text-white">${m.windMph ?? '—'}/${m.gustMph ?? '—'}</span></div>
-          <div><span class="text-slate-600 dark:text-slate-400 block">Freeze Lvl</span><span class="font-semibold tabular-nums text-slate-900 dark:text-white">${(m.freezeFt ?? 0).toLocaleString()} ft</span></div>
+          <div><span class="text-slate-600 dark:text-slate-400 block">New / Fresh</span><span class="font-semibold tabular-nums text-slate-900 dark:text-white">${safeNum(m.snowIn, 0, 0, 500)}" / ${safeNum(m.cumulativeFreshIn, 0, 0, 500)}"</span></div>
+          <div><span class="text-slate-600 dark:text-slate-400 block">Temp</span><span class="font-semibold tabular-nums text-slate-900 dark:text-white">${m.tempF != null ? escapeHtml(m.tempF) : '—'}°F</span></div>
+          <div><span class="text-slate-600 dark:text-slate-400 block">Wind / Gust</span><span class="font-semibold tabular-nums text-slate-900 dark:text-white">${m.windMph != null ? escapeHtml(m.windMph) : '—'}/${m.gustMph != null ? escapeHtml(m.gustMph) : '—'}</span></div>
+          <div><span class="text-slate-600 dark:text-slate-400 block">Freeze Lvl</span><span class="font-semibold tabular-nums text-slate-900 dark:text-white">${Math.round(safeNum(m.freezeFt, 0, 0, 30000)).toLocaleString()} ft</span></div>
         </div>
         <p class="text-[11px] text-slate-700 dark:text-slate-200/85 leading-snug">${escapeHtml(band.summary)}</p>
         ${noteHtml}
@@ -1219,9 +1269,9 @@
           <span class="text-[11px] text-slate-600 dark:text-slate-300/75 truncate">${escapeHtml(active.resort.nwacZone.split('(')[0])}</span>
         </div>
         <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
-          <div class="rounded-lg border py-1 ${uD.cls}"><span class="block opacity-75">Upper</span><span class="font-bold">${avy.upper}</span></div>
-          <div class="rounded-lg border py-1 ${mD.cls}"><span class="block opacity-75">Near</span><span class="font-bold">${avy.middle}</span></div>
-          <div class="rounded-lg border py-1 ${lD.cls}"><span class="block opacity-75">Below</span><span class="font-bold">${avy.lower}</span></div>
+          <div class="rounded-lg border py-1 ${uD.cls}"><span class="block opacity-75">Upper</span><span class="font-bold">${Math.round(safeNum(avy.upper, 2, 1, 5))}</span></div>
+          <div class="rounded-lg border py-1 ${mD.cls}"><span class="block opacity-75">Near</span><span class="font-bold">${Math.round(safeNum(avy.middle, 2, 1, 5))}</span></div>
+          <div class="rounded-lg border py-1 ${lD.cls}"><span class="block opacity-75">Below</span><span class="font-bold">${Math.round(safeNum(avy.lower, 2, 1, 5))}</span></div>
         </div>
       </div>
     `;
@@ -1258,12 +1308,12 @@
           ${snowVal >= 0.1 ? `<span class="text-[9px] font-semibold text-sky-700 dark:text-sky-300 tabular-nums">${snowVal}"</span>` : `<span class="text-[9px] text-transparent">0"</span>`}
         </div>
         <span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold shrink-0 w-[96px] text-center truncate ${sty.badge}">${escapeHtml(midCond?.shortLabel || midCond?.type || '—')}</span>
-        <span class="text-xs text-slate-600 dark:text-slate-300/75 tabular-nums w-7 text-right shrink-0">${day.lowF}°</span>
+        <span class="text-xs text-slate-600 dark:text-slate-300/75 tabular-nums w-7 text-right shrink-0">${Math.round(safeNum(day.lowF, 0, -60, 120))}°</span>
         <div class="aw-temp-track flex-1 min-w-[44px]">
           <div class="aw-temp-bar" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%"></div>
           ${curDotPct !== null ? `<span class="aw-temp-dot" style="left:${curDotPct.toFixed(1)}%"></span>` : ''}
         </div>
-        <span class="text-xs font-semibold text-slate-900 dark:text-white tabular-nums w-7 shrink-0">${day.highF}°</span>
+        <span class="text-xs font-semibold text-slate-900 dark:text-white tabular-nums w-7 shrink-0">${Math.round(safeNum(day.highF, 0, -60, 120))}°</span>
       </button>`;
     }).join('');
 
@@ -1547,12 +1597,7 @@
         <span class="hidden sm:inline text-slate-600 dark:text-slate-300/80 font-medium">Peak 6h: ${escapeHtml(active.peakWindowLabel)}</span>`;
     }
 
-    document.getElementById('inspect-best-btn').onclick = () => {
-      state.selectedResortId = active.resort.id;
-      state.snotelResortId = active.resort.id;
-      switchTab('deepdive');
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    };
+    // #inspect-best-btn click handler is bound once in bindEvents()
 
     renderAppleHourlyStrip(active);
     renderAppleBentoTiles(active);
@@ -1856,10 +1901,12 @@
         const sty = snowStyle(bc.category);
         const isSel = blk.index === selIdx;
         const snowTxt = (bc.metrics?.snowIn ?? 0) > 0 ? `+${bc.metrics.snowIn}"` : `${bc.metrics?.cumulativeFreshIn ?? 0}"f`;
-        return `<button type="button" data-sheet-block="${blk.index}" title="${escapeHtml(`${blk.rangeLabel}: ${bc.type} (Q${bc.qualityScore})${bc.transitionNote ? ' · ' + bc.transitionNote : ''}`)}" class="rounded-xl border px-1.5 py-2 flex flex-col items-center justify-center gap-0.5 transition ${sty.card} ${isSel ? 'ring-2 ring-sky-500 dark:ring-white/80' : 'opacity-90 hover:opacity-100'}">
+        const safeBlkIdx = Math.round(safeNum(blk.index, 0, 0, 100));
+        const safeQ = Math.round(safeNum(bc.qualityScore, 0, 0, 100));
+        return `<button type="button" data-sheet-block="${safeBlkIdx}" title="${escapeHtml(`${blk.rangeLabel}: ${bc.type} (Q${safeQ})${bc.transitionNote ? ' · ' + bc.transitionNote : ''}`)}" class="rounded-xl border px-1.5 py-2 flex flex-col items-center justify-center gap-0.5 transition ${sty.card} ${isSel ? 'ring-2 ring-sky-500 dark:ring-white/80' : 'opacity-90 hover:opacity-100'}">
           <i data-lucide="${snowIconName(bc.category, blk.isDaylight)}" class="w-3.5 h-3.5 text-slate-900 dark:text-white"></i>
           <span class="text-[9px] font-semibold leading-tight text-slate-900 dark:text-white truncate max-w-full">${escapeHtml(bc.shortLabel || bc.type)}</span>
-          <span class="text-[9px] tabular-nums text-slate-700 dark:text-slate-200/80">${escapeHtml(snowTxt)} · Q${bc.qualityScore}</span>
+          <span class="text-[9px] tabular-nums text-slate-700 dark:text-slate-200/80">${escapeHtml(snowTxt)} · Q${safeQ}</span>
         </button>`;
       }).join('');
       stripEl.querySelectorAll('[data-sheet-block]').forEach(btn => {
@@ -1984,11 +2031,11 @@
             <span class="text-xs px-2.5 py-0.5 rounded-full border font-semibold ${sc.badge}">${sc.label} · ${m.composite}/100</span>
             <span class="text-xs px-2.5 py-0.5 rounded-full border font-semibold ${dm.cls}">NWAC: ${dm.short}</span>
           </div>
-          <p class="text-xs text-slate-600 dark:text-slate-300/75 mt-1">${escapeHtml(r.region)} · ${r.lat.toFixed(3)}°N, ${Math.abs(r.lon).toFixed(3)}°W · Base ${r.baseFt.toLocaleString()} ft / Summit ${r.summitFt.toLocaleString()} ft · ${r.acres.toLocaleString()} acres · Avg ${r.avgSnowIn} in/yr</p>
+          <p class="text-xs text-slate-600 dark:text-slate-300/75 mt-1">${escapeHtml(r.region)} · ${r.lat.toFixed(3)}°N, ${Math.abs(r.lon).toFixed(3)}°W · Base ${safeNum(r.baseFt, 0, 0, 30000).toLocaleString()} ft / Summit ${safeNum(r.summitFt, 0, 0, 30000).toLocaleString()} ft · ${safeNum(r.acres, 0, 0, 100000).toLocaleString()} acres · Avg ${safeNum(r.avgSnowIn, 0, 0, 2000)} in/yr</p>
         </div>
         <div class="flex items-center gap-2 shrink-0 flex-wrap">
-          <a href="${escapeHtml(r.website)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold px-3 py-1.5 rounded-full border border-slate-900/15 dark:border-white/20 text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 inline-flex items-center gap-1">Resort Site <i data-lucide="external-link" class="w-3 h-3"></i></a>
-          <a href="${escapeHtml(r.passUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold px-3 py-1.5 rounded-full border border-amber-500/35 bg-amber-500/15 text-amber-900 dark:text-amber-200 inline-flex items-center gap-1">WSDOT Pass <i data-lucide="external-link" class="w-3 h-3"></i></a>
+          <a href="${escapeHtml(safeExternalUrl(r.website))}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold px-3 py-1.5 rounded-full border border-slate-900/15 dark:border-white/20 text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 inline-flex items-center gap-1">Resort Site <i data-lucide="external-link" class="w-3 h-3"></i></a>
+          <a href="${escapeHtml(safeExternalUrl(r.passUrl, 'https://wsdot.com/travel/real-time/mountainpasses/'))}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold px-3 py-1.5 rounded-full border border-amber-500/35 bg-amber-500/15 text-amber-900 dark:text-amber-200 inline-flex items-center gap-1">WSDOT Pass <i data-lucide="external-link" class="w-3 h-3"></i></a>
         </div>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4 pt-4 border-t border-slate-900/10 dark:border-white/10">
@@ -2140,10 +2187,10 @@
         const q = midB?.qualityScore ?? 0;
         return `<tr class="hover:bg-slate-900/5 dark:hover:bg-white/10">
           <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(blk.rangeLabel)}${todBadge}</td>
-          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap"><span class="text-sky-700 dark:text-sky-300 font-bold">${m.snowIn ?? 0}"</span> <span class="text-slate-500 dark:text-slate-400">/ ${m.cumulativeFreshIn ?? 0}" fresh</span></td>
-          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${m.tempF ?? '—'}°F</td>
-          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${m.windMph ?? '—'} / ${m.gustMph ?? '—'} mph</td>
-          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${(m.freezeFt ?? 0).toLocaleString()} ft</td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap"><span class="text-sky-700 dark:text-sky-300 font-bold">${safeNum(m.snowIn, 0, 0, 500)}"</span> <span class="text-slate-500 dark:text-slate-400">/ ${safeNum(m.cumulativeFreshIn, 0, 0, 500)}" fresh</span></td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${m.tempF != null ? escapeHtml(m.tempF) : '—'}°F</td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${m.windMph != null ? escapeHtml(m.windMph) : '—'} / ${m.gustMph != null ? escapeHtml(m.gustMph) : '—'} mph</td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${Math.round(safeNum(m.freezeFt, 0, 0, 30000)).toLocaleString()} ft</td>
           <td class="py-2.5 px-3">${typesHtml}</td>
           <td class="py-2.5 pl-3 text-right font-bold tabular-nums ${scoreColor(q).text}">${q}</td>
         </tr>`;
@@ -2247,11 +2294,11 @@
     const density = st.densityPct ?? (st.depthIn > 0 ? Math.round((st.sweIn / st.depthIn) * 100) : 0);
 
     document.getElementById('snotel-kpis').innerHTML = `
-      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">Snow Depth</div><div class="text-xl font-semibold text-sky-700 dark:text-sky-300 mt-1 tabular-nums">${st.depthIn} in</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(st.name)} (${st.elevFt.toLocaleString()} ft)</div></div>
-      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">SWE</div><div class="text-xl font-semibold text-emerald-700 dark:text-emerald-300 mt-1 tabular-nums">${st.sweIn} in</div><div class="text-[11px] text-slate-500 dark:text-slate-400">Liquid equivalent</div></div>
-      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">% of Median</div><div class="text-xl font-semibold mt-1 tabular-nums ${st.pctMedian >= 100 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}">${st.pctMedian}%</div><div class="text-[11px] text-slate-500 dark:text-slate-400">${st.medianSweIn != null ? `Median ${st.medianSweIn}" SWE` : 'Season normal'}</div></div>
-      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">48h Depth Δ</div><div class="text-xl font-semibold ${st.delta48In >= 0 ? 'text-cyan-700 dark:text-cyan-300' : 'text-amber-700 dark:text-amber-300'} mt-1 tabular-nums">${formatSigned(st.delta48In, ' in')}</div><div class="text-[11px] text-slate-500 dark:text-slate-400">Net change</div></div>
-      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">Snow Density</div><div class="text-xl font-semibold text-slate-900 dark:text-white mt-1 tabular-nums">${density}%</div><div class="text-[11px] text-slate-500 dark:text-slate-400">${density < 18 ? 'Light / Dry' : density < 25 ? 'Mid-density' : 'Dense Maritime'}</div></div>
+      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">Snow Depth</div><div class="text-xl font-semibold text-sky-700 dark:text-sky-300 mt-1 tabular-nums">${Math.round(safeNum(st.depthIn, 0, 0, 1000))} in</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(st.name)} (${Math.round(safeNum(st.elevFt, 0, 0, 30000)).toLocaleString()} ft)</div></div>
+      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">SWE</div><div class="text-xl font-semibold text-emerald-700 dark:text-emerald-300 mt-1 tabular-nums">${safeNum(st.sweIn, 0, 0, 500)} in</div><div class="text-[11px] text-slate-500 dark:text-slate-400">Liquid equivalent</div></div>
+      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">% of Median</div><div class="text-xl font-semibold mt-1 tabular-nums ${safeNum(st.pctMedian, 0, 0, 1000) >= 100 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}">${Math.round(safeNum(st.pctMedian, 0, 0, 1000))}%</div><div class="text-[11px] text-slate-500 dark:text-slate-400">${st.medianSweIn != null ? `Median ${safeNum(st.medianSweIn, 0, 0, 500)}" SWE` : 'Season normal'}</div></div>
+      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">48h Depth Δ</div><div class="text-xl font-semibold ${safeNum(st.delta48In, 0, -500, 500) >= 0 ? 'text-cyan-700 dark:text-cyan-300' : 'text-amber-700 dark:text-amber-300'} mt-1 tabular-nums">${formatSigned(Math.round(safeNum(st.delta48In, 0, -500, 500)), ' in')}</div><div class="text-[11px] text-slate-500 dark:text-slate-400">Net change</div></div>
+      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">Snow Density</div><div class="text-xl font-semibold text-slate-900 dark:text-white mt-1 tabular-nums">${Math.round(safeNum(density, 0, 0, 100))}%</div><div class="text-[11px] text-slate-500 dark:text-slate-400">${safeNum(density, 0, 0, 100) < 18 ? 'Light / Dry' : safeNum(density, 0, 0, 100) < 25 ? 'Mid-density' : 'Dense Maritime'}</div></div>
     `;
 
     destroyChart('snotelDepthSwe');
@@ -2296,11 +2343,11 @@
         <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white">${escapeHtml(r.name)}</td>
         <td class="py-2.5 px-3">${escapeHtml(s.name)}</td>
         <td class="py-2.5 px-3 tabular-nums">${s.elevFt.toLocaleString()} ft</td>
-        <td class="py-2.5 px-3 font-semibold text-sky-700 dark:text-sky-300 tabular-nums">${s.depthIn} in</td>
-        <td class="py-2.5 px-3 font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">${s.sweIn} in</td>
-        <td class="py-2.5 px-3 tabular-nums ${s.pctMedian >= 100 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}">${s.pctMedian}%</td>
-        <td class="py-2.5 px-3 tabular-nums ${s.delta48In >= 0 ? 'text-cyan-700 dark:text-cyan-300' : 'text-amber-700 dark:text-amber-300'}">${formatSigned(s.delta48In, ' in')}</td>
-        <td class="py-2.5 pl-3 text-right tabular-nums">${den}%</td>
+        <td class="py-2.5 px-3 font-semibold text-sky-700 dark:text-sky-300 tabular-nums">${Math.round(safeNum(s.depthIn, 0, 0, 1000))} in</td>
+        <td class="py-2.5 px-3 font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">${safeNum(s.sweIn, 0, 0, 500)} in</td>
+        <td class="py-2.5 px-3 tabular-nums ${safeNum(s.pctMedian, 0, 0, 1000) >= 100 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}">${Math.round(safeNum(s.pctMedian, 0, 0, 1000))}%</td>
+        <td class="py-2.5 px-3 tabular-nums ${safeNum(s.delta48In, 0, -500, 500) >= 0 ? 'text-cyan-700 dark:text-cyan-300' : 'text-amber-700 dark:text-amber-300'}">${formatSigned(Math.round(safeNum(s.delta48In, 0, -500, 500)), ' in')}</td>
+        <td class="py-2.5 pl-3 text-right tabular-nums">${Math.round(safeNum(den, 0, 0, 100))}%</td>
       </tr>`;
     }).join('');
     document.querySelectorAll('[data-pick-snotel]').forEach(tr => tr.addEventListener('click', () => { state.snotelResortId = tr.getAttribute('data-pick-snotel'); renderSnotel(); }));
@@ -2460,7 +2507,7 @@
             <h3 class="text-base font-bold text-slate-900 dark:text-white">${escapeHtml(r.name)}</h3>
             <p class="text-[11px] text-slate-600 dark:text-slate-300/75">NWAC Zone: <span class="font-medium text-slate-800 dark:text-slate-200">${escapeHtml(avy.zoneName || r.nwacZone)}</span>${publishedLabel ? ` · ${escapeHtml(publishedLabel)}` : ''}</p>
           </div>
-          <a href="${escapeHtml(avy.url || r.nwacUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-800 dark:text-sky-200 inline-flex items-center gap-1 shrink-0">NWAC <i data-lucide="external-link" class="w-3 h-3"></i></a>
+          <a href="${escapeHtml(safeExternalUrl(avy.url || r.nwacUrl, 'https://nwac.us/forecasts/avalanche'))}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-800 dark:text-sky-200 inline-flex items-center gap-1 shrink-0">NWAC <i data-lucide="external-link" class="w-3 h-3"></i></a>
         </div>
         <div class="grid grid-cols-3 gap-2 text-center text-[11px]">
           <div class="rounded-xl border p-2 ${u.cls}"><div class="text-[10px] uppercase opacity-80">Above TL</div><div class="font-bold mt-0.5">${u.short}</div></div>
@@ -2472,7 +2519,7 @@
         <div class="wu-subcard p-3 space-y-1 text-xs">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <span class="font-bold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1.5"><i data-lucide="car-front" class="w-3.5 h-3.5"></i> ${escapeHtml(ps.passName || r.passName)} ${passBadge}</span>
-            <a href="${escapeHtml(ps.passUrl || r.passUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:underline inline-flex items-center gap-0.5">Live Pass <i data-lucide="external-link" class="w-3 h-3"></i></a>
+            <a href="${escapeHtml(safeExternalUrl(ps.passUrl || r.passUrl, 'https://wsdot.com/travel/real-time/mountainpasses/'))}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:underline inline-flex items-center gap-0.5">Live Pass <i data-lucide="external-link" class="w-3 h-3"></i></a>
           </div>
           <div class="text-slate-800 dark:text-slate-200 font-medium">${escapeHtml(ps.status)}</div>
           <div class="text-slate-600 dark:text-slate-300/75 text-[11px]">${escapeHtml(passMeta)}</div>
@@ -2618,7 +2665,7 @@
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div class="flex items-center gap-2 flex-wrap"><h3 class="text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(rule.name)}</h3>${badge}</div>
-            <p class="text-[11px] text-slate-600 dark:text-slate-300/75 mt-0.5">${escapeHtml(targetName)} · ≥ ${rule.minSnow72}" snow · ≤ ${rule.maxWind} mph wind · ≤ ${Number(rule.maxFreezeFt).toLocaleString()} ft freeze · ≤ ${DANGER_META[rule.maxAvy]?.short || rule.maxAvy}</p>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300/75 mt-0.5">${escapeHtml(targetName)} · ≥ ${safeNum(rule.minSnow72, 0, 0, 100)}" snow · ≤ ${safeNum(rule.maxWind, 25, 5, 100)} mph wind · ≤ ${safeNum(rule.maxFreezeFt, 4500, 0, 15000).toLocaleString()} ft freeze · ≤ ${escapeHtml(DANGER_META[rule.maxAvy]?.short || String(safeNum(rule.maxAvy, 3, 1, 5)))}</p>
           </div>
           <div class="flex items-center gap-1.5">
             <button type="button" data-toggle-alert="${escapeHtml(rule.id)}" class="text-[11px] font-semibold px-2.5 py-1 rounded-full border border-slate-900/15 dark:border-white/20 hover:bg-slate-900/5 dark:hover:bg-white/10">${rule.enabled ? 'Pause' : 'Enable'}</button>
@@ -2705,6 +2752,16 @@
     });
     document.getElementById('refresh-btn').addEventListener('click', () => fetchLiveDashboard(true));
     document.getElementById('view-alerts-btn').addEventListener('click', () => switchTab('alerts'));
+    document.getElementById('inspect-best-btn').addEventListener('click', () => {
+      const sorted = getSortedMetrics();
+      const best = sorted.toSorted((a, b) => b.composite - a.composite)[0];
+      const active = sorted.find(x => x.resort.id === state.selectedResortId) || best;
+      if (!active) return;
+      state.selectedResortId = active.resort.id;
+      state.snotelResortId = active.resort.id;
+      switchTab('deepdive');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
     document.getElementById('open-backtest-btn').addEventListener('click', () => switchTab('backtest'));
     document.getElementById('quick-resort-select').addEventListener('change', e => { state.selectedResortId = e.target.value; state.snotelResortId = state.selectedResortId; renderAll(); });
     document.getElementById('sort-select').addEventListener('change', e => { state.sortBy = e.target.value; renderAll(); });
@@ -2823,17 +2880,25 @@
 
     document.getElementById('alert-form').addEventListener('submit', e => {
       e.preventDefault();
-      const name = document.getElementById('alert-name').value.trim(); if (!name) return;
-      state.alerts.unshift({
-        id: `rule-${Date.now()}`, name, resortId: document.getElementById('alert-resort').value,
-        minSnow72: Number(document.getElementById('alert-snow').value) || 0,
-        maxWind: Number(document.getElementById('alert-wind').value) || 100,
-        maxFreezeFt: Number(document.getElementById('alert-freeze').value) || 10000,
-        maxAvy: Number(document.getElementById('alert-avy').value) || 5, enabled: true
+      if (state.alerts.length >= 50) {
+        showToast('Maximum of 50 saved alert rules reached.', 'warn');
+        return;
+      }
+      const rule = sanitizeAlertRule({
+        id: `rule-${Date.now()}`,
+        name: document.getElementById('alert-name').value,
+        resortId: document.getElementById('alert-resort').value,
+        minSnow72: document.getElementById('alert-snow').value,
+        maxWind: document.getElementById('alert-wind').value,
+        maxFreezeFt: document.getElementById('alert-freeze').value,
+        maxAvy: document.getElementById('alert-avy').value,
+        enabled: true
       });
+      if (!rule) return;
+      state.alerts.unshift(rule);
       safeSet(STORAGE_KEY_ALERTS, JSON.stringify(state.alerts));
       e.target.reset();
-      showToast(`Saved rule "${name}".`, 'success');
+      showToast(`Saved rule "${rule.name}".`, 'success');
       renderAll();
     });
     document.getElementById('restore-default-alerts').addEventListener('click', () => {

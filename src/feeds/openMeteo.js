@@ -1,4 +1,5 @@
 import { normalizeFreezeFeet } from '../snowClassifier.js';
+import { safeFetchJson } from '../httpSafe.js';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const BAND_KEYS = ['base', 'mid', 'summit'];
@@ -66,15 +67,10 @@ export async function fetchOpenMeteo(resorts) {
   });
 
   const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'PowderWindowFinder/1.0' },
-    signal: AbortSignal.timeout(12_000)
+  const raw = await safeFetchJson(url, {
+    timeoutMs: 12_000,
+    maxBytes: 2 * 1024 * 1024
   });
-  if (!res.ok) {
-    throw new Error(`Open-Meteo HTTP ${res.status}`);
-  }
-
-  const raw = await res.json();
   const items = Array.isArray(raw) ? raw : [raw];
   if (items.length < resorts.length * BAND_KEYS.length) {
     throw new Error(`Open-Meteo returned ${items.length} points, expected ${resorts.length * BAND_KEYS.length}`);

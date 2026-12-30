@@ -1,17 +1,29 @@
-const UA = 'PowderWindowFinder/1.0';
+import { safeFetchJson, sanitizeExternalUrl } from '../httpSafe.js';
+
+const NWAC_LINK_HOSTS = new Set([
+  'nwac.us',
+  'www.nwac.us',
+  'avalanche.org',
+  'www.avalanche.org'
+]);
+
+const HTML_ENTITY_MAP = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'"
+};
 
 function stripHtml(html) {
   if (!html || typeof html !== 'string') return '';
   return html
     .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
+    .replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, m => HTML_ENTITY_MAP[m.toLowerCase()] ?? ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .slice(0, 2000);
 }
 
 function clampDanger(val, fallback = 2) {
@@ -22,24 +34,20 @@ function clampDanger(val, fallback = 2) {
 
 function formatProblemSize(size) {
   if (Array.isArray(size) && size.length >= 2) {
-    return `D${size[0]}–D${size[1]}`;
+    return `D${size[0]}–D${size[1]}`.slice(0, 120);
   }
   if (Array.isArray(size) && size.length === 1) {
-    return `D${size[0]}`;
+    return `D${size[0]}`.slice(0, 120);
   }
-  return size ? `D${size}` : '';
+  return size ? `D${size}`.slice(0, 120) : '';
 }
 
 export async function fetchNwac(resorts) {
   const mapUrl = 'https://api.avalanche.org/v2/public/products/map-layer/NWAC';
-  const mapRes = await fetch(mapUrl, {
-    headers: { 'User-Agent': UA },
-    signal: AbortSignal.timeout(10_000)
+  const mapGeo = await safeFetchJson(mapUrl, {
+    timeoutMs: 10_000,
+    maxBytes: 1024 * 1024
   });
-  if (!mapRes.ok) {
-    throw new Error(`NWAC map-layer HTTP ${mapRes.status}`);
-  }
-  const mapGeo = await mapRes.json();
   const byZoneId = new Map();
   for (const feature of mapGeo?.features || []) {
     const id = Number(feature?.id);
@@ -49,19 +57,22 @@ export async function fetchNwac(resorts) {
   }
 
   const uniqueZoneIds = [
-    ...new Set(resorts.map(r => r.nwac?.zoneId).filter(id => Number.isFinite(id)))
+    ...new Set(resorts.map(r => r.nwac?.zoneId).filter(id => Number.isInteger(id) && id > 0))
   ];
 
   const details = new Map();
   await Promise.allSettled(
     uniqueZoneIds.map(async zoneId => {
-      const detailUrl = `https://api.avalanche.org/v2/public/product?type=forecast&center_id=NWAC&zone_id=${zoneId}`;
-      const res = await fetch(detailUrl, {
-        headers: { 'User-Agent': UA },
-        signal: AbortSignal.timeout(10_000)
+      const params = new URLSearchParams({
+        type: 'forecast',
+        center_id: 'NWAC',
+        zone_id: String(Math.trunc(zoneId))
       });
-      if (!res.ok) return;
-      const doc = await res.json();
+      const detailUrl = `https://api.avalanche.org/v2/public/product?${params.toString()}`;
+      const doc = await safeFetchJson(detailUrl, {
+        timeoutMs: 10_000,
+        maxBytes: 1024 * 1024
+      });
       details.set(zoneId, doc);
     })
   );
@@ -69,12 +80,12 @@ export async function fetchNwac(resorts) {
   const out = {};
   for (const resort of resorts) {
     const zoneId = resort.nwac?.zoneId;
-    if (!Number.isFinite(zoneId)) {
+    if (!Number.isInteger(zoneId) || zoneId <= 0) {
       out[resort.id] = {
         ...resort.avySnapshot,
         source: 'non-nwac',
         zoneName: resort.nwac?.zoneName || 'Non-NWAC',
-        url: resort.nwac?.url || 'https://nwac.us/forecasts/avalanche',
+        url: sanitizeExternalUrl(resort.nwac?.url, NWAC_LINK_HOSTS, 'https://nwac.us/forecasts/avalanche'),
         problems: [],
         publishedTime: null,
         expiresTime: null
@@ -95,9 +106,10 @@ export async function fetchNwac(resorts) {
 
     const problems = Array.isArray(doc?.forecast_avalanche_problems)
       ? doc.forecast_avalanche_problems
+          .slice(0, 10)
           .map(p => ({
-            name: String(p?.name || 'Avalanche Problem').trim(),
-            likelihood: p?.likelihood ? String(p.likelihood).replace(/_/g, ' ') : '',
+            name: String(p?.name || 'Avalanche Problem').trim().slice(0, 120),
+            likelihood: p?.likelihood ? String(p.likelihood).replace(/_/g, ' ').trim().slice(0, 120) : '',
             size: formatProblemSize(p?.size)
           }))
           .filter(p => p.name)
@@ -115,7 +127,7 @@ export async function fetchNwac(resorts) {
       publishedTime: doc?.published_time || null,
       expiresTime: doc?.expires_time || null,
       zoneName: resort.nwac.zoneName,
-      url: layer.link || resort.nwac.url,
+      url: sanitizeExternalUrl(layer.link, NWAC_LINK_HOSTS, resort.nwac.url),
       source: doc ? 'live-detail' : (layer.danger_level ? 'live-layer' : 'snapshot')
     };
   }
