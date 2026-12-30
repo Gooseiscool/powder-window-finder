@@ -838,24 +838,33 @@
 
   function renderOverview(sorted, best, alertEval) {
     const pal = chartPalette();
-    const sc = scoreColor(best.composite);
+    const active = sorted.find(x => x.resort.id === state.selectedResortId) || best;
+    const byScore = sorted.toSorted((a, b) => b.composite - a.composite);
+    const activeRank = byScore.findIndex(x => x.resort.id === active.resort.id) + 1;
+    const isTop = active.resort.id === best.resort.id;
+    const sc = scoreColor(active.composite);
 
-    document.getElementById('best-resort-name').textContent = best.resort.name;
-    document.getElementById('best-window-region').textContent = best.resort.region;
+    const kickerEl = document.getElementById('hero-kicker-label');
+    if (kickerEl) {
+      kickerEl.textContent = isTop
+        ? 'Top 72-Hour Powder Window (#1)'
+        : `Selected Ski Area · Ranked #${activeRank} of ${byScore.length} (#1: ${best.resort.shortName})`;
+    }
+    document.getElementById('best-resort-name').textContent = active.resort.name;
+    document.getElementById('best-window-region').textContent = active.resort.region;
     document.getElementById('best-window-summary').textContent =
-      `Highest-ranked 72-hour window: ${best.totalSnow72} in forecast snow, average freezing level at ${best.avgFreezeFt.toLocaleString()} ft, and ${best.avgWindMph} mph average wind (${best.maxWindMph} mph gusts).`;
-    document.getElementById('best-score-val').textContent = best.composite;
-    document.getElementById('best-window-time').textContent = `Peak 6h: ${best.peakWindowLabel}`;
+      `${isTop ? 'Highest-ranked' : `Ranked #${activeRank}`} 72-hour window: ${active.totalSnow72} in forecast snow, average freezing level at ${active.avgFreezeFt.toLocaleString()} ft, and ${active.avgWindMph} mph average wind (${active.maxWindMph} mph gusts).`;
+    document.getElementById('best-score-val').textContent = active.composite;
+    document.getElementById('best-window-time').textContent = `Peak 6h: ${active.peakWindowLabel}`;
     const ring = document.getElementById('best-score-ring');
-    ring.style.setProperty('--pct', best.composite);
+    ring.style.setProperty('--pct', active.composite);
     ring.style.setProperty('--ring-color', sc.hex);
 
     document.getElementById('inspect-best-btn').onclick = () => {
-      state.selectedResortId = best.resort.id;
+      state.selectedResortId = active.resort.id;
       switchTab('deepdive');
     };
 
-    const active = sorted.find(x => x.resort.id === state.selectedResortId) || best;
     const adm = DANGER_META[active.maxAvy] || DANGER_META[2];
     document.getElementById('wu-kpi-tiles').innerHTML = `
       <div class="px-4 py-3">
