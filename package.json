@@ -1,0 +1,14 @@
+{
+  "name": "powder-window-finder",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PNW Backcountry Avy & Powder Lab — live WA ski, avalanche, SNOTEL, WSDOT, and elevation-band snow-type forecast.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/*.test.js"
+  }
+}
