@@ -45,6 +45,7 @@ function buildSnapshotBands(resort) {
   for (const spec of bandSpecs) {
     const elevDiffKft = (spec.elevFt - resort.midFt) / 1000;
     const times = [];
+    const rawTimes = [];
     const snowIn = [];
     const rainIn = [];
     const tempF = [];
@@ -52,11 +53,15 @@ function buildSnapshotBands(resort) {
     const gustMph = [];
     const humidityPct = [];
     const freezeFt = [];
+    const weatherCode = [];
 
     for (let h = 0; h < 72; h++) {
       const d = new Date(start.getTime() + h * 3600 * 1000);
-      const hr = (d.getUTCHours() + 16) % 24;
-      const dayIdx = new Date(d.getTime() - 8 * 3600 * 1000).getUTCDay();
+      const localD = new Date(d.getTime() - 8 * 3600 * 1000);
+      const hr = localD.getUTCHours();
+      const dayIdx = localD.getUTCDay();
+      const isoDate = localD.toISOString().slice(0, 10);
+      rawTimes.push(`${isoDate}T${String(hr).padStart(2, '0')}:00`);
       times.push(`${DAY_NAMES[dayIdx]} ${hr % 12 === 0 ? 12 : hr % 12}${hr >= 12 ? 'p' : 'a'}`);
 
       const wave = Math.max(0, Math.sin(((h - 4) / 36) * Math.PI));
@@ -66,16 +71,19 @@ function buildSnapshotBands(resort) {
       const t = Number((tempBase + diurnal + coldFront - elevDiffKft * 3.5).toFixed(1));
       const totalPrecip = (snowBase / 24) * (wave * wave * 1.1 + pulse) * (0.88 + 0.12 * Math.cos(h * 0.65)) * spec.snowMult;
       const w = Math.max(3, Number(((windBase - 3.5 + wave * 6.5 + Math.sin(h * 0.45) * 2.5) * spec.windMult).toFixed(1)));
+      const sVal = t >= 34.5 ? 0 : Number(totalPrecip.toFixed(2));
+      const rVal = t >= 34.5 ? Number((totalPrecip / 8).toFixed(3)) : 0;
 
       tempF.push(t);
-      snowIn.push(t >= 34.5 ? 0 : Number(totalPrecip.toFixed(2)));
-      rainIn.push(t >= 34.5 ? Number((totalPrecip / 8).toFixed(3)) : 0);
+      snowIn.push(sVal);
+      rainIn.push(rVal);
       windMph.push(w);
       gustMph.push(Number((w * 1.4).toFixed(1)));
       humidityPct.push(Math.min(98, Math.max(60, Math.round(78 + wave * 16))));
       freezeFt.push(Math.max(1200, Math.round(freezeBase + diurnal * 170 + coldFront * 230)));
+      weatherCode.push(sVal >= 0.3 ? 75 : sVal >= 0.1 ? 73 : sVal > 0 ? 71 : rVal > 0 ? 61 : 3);
     }
-    bands[spec.key] = { times, snowIn, rainIn, tempF, windMph, gustMph, humidityPct, freezeFt };
+    bands[spec.key] = { rawTimes, times, snowIn, rainIn, tempF, windMph, gustMph, humidityPct, freezeFt, weatherCode };
   }
   return bands;
 }
@@ -162,6 +170,7 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
       summitReportedIn: resort.summitReportedIn,
       depthGradientPer500Ft: resort.depthGradientPer500Ft,
       forecast: {
+        rawTimes: mid.rawTimes || [],
         times: mid.times,
         snowIn: mid.snowIn,
         rainIn: mid.rainIn,
@@ -169,7 +178,37 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
         windMph: mid.windMph,
         gustMph: mid.gustMph,
         humidityPct: mid.humidityPct,
-        freezeFt: mid.freezeFt
+        freezeFt: mid.freezeFt,
+        weatherCode: mid.weatherCode || []
+      },
+      bandForecasts: {
+        base: {
+          tempF: bands.base.tempF,
+          snowIn: bands.base.snowIn,
+          rainIn: bands.base.rainIn,
+          windMph: bands.base.windMph,
+          gustMph: bands.base.gustMph,
+          freezeFt: bands.base.freezeFt,
+          weatherCode: bands.base.weatherCode || []
+        },
+        mid: {
+          tempF: bands.mid.tempF,
+          snowIn: bands.mid.snowIn,
+          rainIn: bands.mid.rainIn,
+          windMph: bands.mid.windMph,
+          gustMph: bands.mid.gustMph,
+          freezeFt: bands.mid.freezeFt,
+          weatherCode: bands.mid.weatherCode || []
+        },
+        summit: {
+          tempF: bands.summit.tempF,
+          snowIn: bands.summit.snowIn,
+          rainIn: bands.summit.rainIn,
+          windMph: bands.summit.windMph,
+          gustMph: bands.summit.gustMph,
+          freezeFt: bands.summit.freezeFt,
+          weatherCode: bands.summit.weatherCode || []
+        }
       },
       elevationBands,
       windows12h,

@@ -45,6 +45,11 @@ test('HTTP server serves static assets, /health, and live /api/dashboard', async
     assert.equal(r.snowTimeline72h?.blocks?.length, 12);
     assert.ok(r.snowTimeline72h?.bestWindow);
     assert.ok(Array.isArray(r.snowTimeline72h?.keyTransitions));
+    assert.equal(typeof r.snowTimeline72h.blocks[0].dateIso, 'string');
+    assert.equal(r.bandForecasts?.base?.tempF?.length, 72);
+    assert.equal(r.bandForecasts?.mid?.tempF?.length, 72);
+    assert.equal(r.bandForecasts?.summit?.tempF?.length, 72);
+    assert.ok(Array.isArray(r.forecast?.weatherCode));
     for (const blk of r.snowTimeline72h.blocks) {
       assert.ok(blk.bands?.base?.type);
       assert.ok(blk.bands?.mid?.type);

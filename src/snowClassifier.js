@@ -273,6 +273,7 @@ export function simulateSnowConditions72h(resort, bandsForecast) {
   ];
 
   const midTimes = bandsForecast.mid?.times || [];
+  const midRawTimes = bandsForecast.mid?.rawTimes || [];
   const totalH = Math.min(72, midTimes.length);
   const blockCount = Math.max(0, Math.ceil(totalH / 6));
 
@@ -498,6 +499,7 @@ export function simulateSnowConditions72h(resort, bandsForecast) {
           bandKey: spec.key,
           bandLabel: spec.label,
           type,
+          shortLabel,
           category,
           qualityScore,
           cumulativeFreshIn: fresh,
@@ -515,6 +517,7 @@ export function simulateSnowConditions72h(resort, bandsForecast) {
       index: b,
       startHour,
       endHour,
+      dateIso: typeof midRawTimes[startHour] === 'string' ? midRawTimes[startHour].slice(0, 10) : null,
       dayLabel: meta.dayLabel,
       shortTime: meta.shortTime,
       rangeLabel: meta.rangeLabel,

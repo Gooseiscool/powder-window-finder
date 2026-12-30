@@ -1,9 +1,26 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="description" content="Washington ski resort powder forecast and backcountry avalanche lab with Base, Mid-Mountain, and Summit snow-condition predictions up to 72 hours." />
   <title>PNW Backcountry Avy &amp; Powder Lab — Washington Ski Forecast</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Cpath d='M5 24l7-12 5 7 4-5 6 10H5z' fill='%2338bdf8'/%3E%3Ccircle cx='22' cy='9' r='2.5' fill='%23f8fafc'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('pwf_theme_v2');
+        if (saved === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -14,20 +31,14 @@
         extend: {
           colors: {
             wu: {
-              navy: '#0d2a4e',
-              cobalt: '#143d6e',
-              blue: '#0068ad',
-              sky: '#1c86ee',
-              ice: '#eef4fa',
-              surface: '#f5f7fa',
-              border: '#dce3ec',
-              darkbg: '#0b1220',
-              darkcard: '#131d31',
-              darkborder: '#24344f'
+              navy: '#0f172a',
+              cobalt: '#1e293b',
+              blue: '#0071e3',
+              sky: '#38bdf8'
             }
           },
           fontFamily: {
-            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
+            sans: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Display', 'SF Pro Text', 'Inter', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif']
           }
         }
       }
@@ -35,91 +46,86 @@
   </script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
-<body class="min-h-screen antialiased">
+<body class="min-h-screen antialiased" data-sky="clear">
 
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
-  <!-- Weather Underground-Style Cobalt Header -->
-  <header class="sticky top-0 z-40 shadow-md">
-    <div class="wu-header text-white">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-          <div class="w-9 h-9 rounded-lg bg-sky-400/20 border border-sky-300/35 flex items-center justify-center text-sky-300 shrink-0">
-            <i data-lucide="mountain-snow" class="w-5 h-5"></i>
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">PNW Backcountry Avy &amp; Powder Lab</h1>
-              <span class="hidden md:inline-flex text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-400/20 text-sky-200 border border-sky-300/30">Live</span>
-            </div>
-            <p class="text-[11px] text-sky-100/75 truncate">8 WA Resorts · Base/Mid/Summit Snow Type · NWAC · WSDOT · NRCS SNOTEL</p>
-          </div>
+  <!-- Apple Weather–Style Frosted Top Bar -->
+  <header class="sticky top-0 z-40 aw-topbar">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-sky-500/15 dark:bg-white/10 border border-sky-600/20 dark:border-white/15 flex items-center justify-center text-sky-700 dark:text-sky-300 shrink-0">
+          <i data-lucide="mountain-snow" class="w-4 h-4"></i>
         </div>
-
-        <div class="flex items-center gap-2 flex-wrap">
-          <label for="quick-resort-select" class="sr-only">Quick Switch Resort</label>
-          <select id="quick-resort-select" class="text-xs rounded-md bg-white/10 hover:bg-white/15 border border-white/25 text-white px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-300">
-          </select>
-
-          <div class="hidden xl:flex items-center gap-1.5 text-[10px] font-semibold">
-            <span id="weather-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-400/15 border border-amber-300/40 text-amber-200">
-              <span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span> Weather: Loading
-            </span>
-            <span id="nwac-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/10 border border-white/20 text-sky-100">
-              NWAC: …
-            </span>
-            <span id="wsdot-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/10 border border-white/20 text-sky-100">
-              WSDOT: …
-            </span>
-            <span id="snotel-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/10 border border-white/20 text-sky-100">
-              SNOTEL: …
-            </span>
-          </div>
-
-          <button id="theme-toggle-btn" type="button" title="Toggle Light / Dark Mode" class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 text-white transition">
-            <i data-lucide="moon" id="theme-icon" class="w-3.5 h-3.5"></i>
-            <span class="hidden sm:inline" id="theme-label">Dark</span>
-          </button>
-
-          <button id="refresh-btn" type="button" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md bg-sky-400 hover:bg-sky-300 text-slate-950 transition shadow-sm">
-            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-            <span id="refresh-label">Refresh Feeds</span>
-          </button>
+        <div class="min-w-0">
+          <h1 class="text-sm font-semibold tracking-tight text-slate-900 dark:text-white truncate">PNW Backcountry Avy &amp; Powder Lab</h1>
+          <p class="text-[10px] text-slate-600 dark:text-slate-300/75 truncate">8 WA Resorts · 72-Hr Snow Predictions · NWAC · WSDOT · SNOTEL</p>
         </div>
       </div>
 
-      <!-- Compact Resort / Station Ticker Strip -->
-      <div class="wu-ticker">
-        <div id="station-ticker" class="max-w-7xl mx-auto px-4 sm:px-6 py-1.5 flex items-center gap-3 overflow-x-auto ticker-scroll whitespace-nowrap text-[11px]"></div>
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <label for="quick-resort-select" class="sr-only">Quick Switch Resort</label>
+        <select id="quick-resort-select" class="text-xs font-medium max-w-[168px] rounded-full bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/15 border border-slate-900/15 dark:border-white/20 text-slate-900 dark:text-white px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400">
+        </select>
+
+        <div class="hidden xl:flex items-center gap-1 text-[10px] font-semibold">
+          <span id="weather-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-900 dark:text-amber-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Weather: …
+          </span>
+          <span id="nwac-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/5 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200">
+            NWAC: …
+          </span>
+          <span id="wsdot-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/5 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200">
+            WSDOT: …
+          </span>
+          <span id="snotel-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/5 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200">
+            SNOTEL: …
+          </span>
+        </div>
+
+        <button id="theme-toggle-btn" type="button" title="Toggle Light / Dark Sky" class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-full bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 border border-slate-900/15 dark:border-white/20 text-slate-900 dark:text-white transition">
+          <i data-lucide="sun" id="theme-icon" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline" id="theme-label">Light</span>
+        </button>
+
+        <button id="refresh-btn" type="button" class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-full bg-sky-600 dark:bg-sky-400 hover:bg-sky-700 dark:hover:bg-sky-300 text-white dark:text-slate-950 transition shadow-sm">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span id="refresh-label">Refresh</span>
+        </button>
       </div>
     </div>
 
-    <!-- Crisp Light Sub-Navigation Bar -->
-    <div class="bg-white dark:bg-[#0f192c] border-b border-slate-200 dark:border-slate-800">
-      <nav class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto" aria-label="Primary Views">
-        <button data-tab="overview" class="tab-btn active whitespace-nowrap text-xs font-semibold px-3 py-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
-          <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i> Overview &amp; Rankings
+    <!-- Horizontal Resort Switcher Pills -->
+    <div class="border-t border-slate-900/10 dark:border-white/10">
+      <div id="station-ticker" class="max-w-7xl mx-auto px-4 sm:px-6 py-1.5 flex items-center gap-1.5 overflow-x-auto ticker-scroll whitespace-nowrap text-[10.5px]"></div>
+    </div>
+
+    <!-- Frosted Pill Primary Navigation -->
+    <div class="border-t border-slate-900/10 dark:border-white/10">
+      <nav class="max-w-7xl mx-auto px-4 sm:px-6 py-1.5 flex items-center gap-1 overflow-x-auto ticker-scroll" aria-label="Primary Views">
+        <button data-tab="overview" class="tab-btn active whitespace-nowrap text-xs font-semibold px-3 py-1.5 text-slate-700 dark:text-slate-200/80 flex items-center gap-1.5">
+          <i data-lucide="cloud-snow" class="w-3.5 h-3.5"></i> Overview
         </button>
-        <button data-tab="deepdive" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
+        <button data-tab="deepdive" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 text-slate-700 dark:text-slate-200/80 flex items-center gap-1.5">
           <i data-lucide="line-chart" class="w-3.5 h-3.5"></i> 72-Hr Forecast
         </button>
-        <button data-tab="snotel" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
-          <i data-lucide="activity" class="w-3.5 h-3.5"></i> SNOTEL Trends
+        <button data-tab="snotel" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 text-slate-700 dark:text-slate-200/80 flex items-center gap-1.5">
+          <i data-lucide="activity" class="w-3.5 h-3.5"></i> SNOTEL
         </button>
-        <button data-tab="elevation" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
-          <i data-lucide="mountain" class="w-3.5 h-3.5"></i> Elevation &amp; Depth
+        <button data-tab="elevation" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 text-slate-700 dark:text-slate-200/80 flex items-center gap-1.5">
+          <i data-lucide="mountain" class="w-3.5 h-3.5"></i> Elevation
         </button>
-        <button data-tab="lapse" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
-          <i data-lucide="thermometer-snowflake" class="w-3.5 h-3.5"></i> Lapse &amp; Freezing
+        <button data-tab="lapse" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 text-slate-700 dark:text-slate-200/80 flex items-center gap-1.5">
+          <i data-lucide="thermometer-snowflake" class="w-3.5 h-3.5"></i> Lapse Rate
         </button>
-        <button data-tab="safety" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
-          <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> NWAC &amp; WSDOT
+        <button data-tab="safety" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 text-slate-700 dark:text-slate-200/80 flex items-center gap-1.5">
+          <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> NWAC &amp; Passes
         </button>
-        <button data-tab="backtest" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
-          <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i> Backtest Lab
+        <button data-tab="backtest" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 text-slate-700 dark:text-slate-200/80 flex items-center gap-1.5">
+          <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i> Backtest
         </button>
-        <button data-tab="alerts" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
+        <button data-tab="alerts" class="tab-btn whitespace-nowrap text-xs font-semibold px-3 py-1.5 text-slate-700 dark:text-slate-200/80 flex items-center gap-1.5">
           <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i> Alerts
           <span id="nav-alert-count" class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white hidden">0</span>
         </button>
@@ -130,190 +136,210 @@
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
 
     <!-- Compact Source Status Bar (Mobile / Tablet) -->
-    <div id="mobile-source-bar" class="xl:hidden flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-      <span id="m-weather-badge" class="px-2 py-0.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">Weather: …</span>
-      <span id="m-nwac-badge" class="px-2 py-0.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">NWAC: …</span>
-      <span id="m-wsdot-badge" class="px-2 py-0.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">WSDOT: …</span>
-      <span id="m-snotel-badge" class="px-2 py-0.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">SNOTEL: …</span>
-      <span id="last-synced-label" class="ml-auto text-[10px] text-slate-500 dark:text-slate-400"></span>
+    <div id="mobile-source-bar" class="xl:hidden flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
+      <span id="m-weather-badge" class="px-2.5 py-0.5 rounded-full border border-slate-300/60 dark:border-white/15 bg-white/60 dark:bg-white/10">Weather: …</span>
+      <span id="m-nwac-badge" class="px-2.5 py-0.5 rounded-full border border-slate-300/60 dark:border-white/15 bg-white/60 dark:bg-white/10">NWAC: …</span>
+      <span id="m-wsdot-badge" class="px-2.5 py-0.5 rounded-full border border-slate-300/60 dark:border-white/15 bg-white/60 dark:bg-white/10">WSDOT: …</span>
+      <span id="m-snotel-badge" class="px-2.5 py-0.5 rounded-full border border-slate-300/60 dark:border-white/15 bg-white/60 dark:bg-white/10">SNOTEL: …</span>
+      <span id="last-synced-label" class="ml-auto text-[10px] text-slate-600 dark:text-slate-300/70"></span>
     </div>
 
     <!-- Triggered Alerts Strip -->
-    <div id="triggered-banner" class="hidden rounded-lg border border-emerald-300 dark:border-emerald-600/50 bg-emerald-50 dark:bg-emerald-950/50 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      <div class="flex items-start gap-2.5 text-xs sm:text-sm text-emerald-900 dark:text-emerald-100">
+    <div id="triggered-banner" class="hidden wu-card px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div class="flex items-start gap-2.5 text-xs sm:text-sm text-emerald-900 dark:text-emerald-200">
         <i data-lucide="bell-ring" class="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0"></i>
         <div>
-          <span id="triggered-banner-title" class="font-bold"></span>
-          <span id="triggered-banner-detail" class="ml-1 text-emerald-800 dark:text-emerald-200/90"></span>
+          <span id="triggered-banner-title" class="font-semibold"></span>
+          <span id="triggered-banner-detail" class="ml-1 opacity-90"></span>
         </div>
       </div>
-      <button id="view-alerts-btn" type="button" class="text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:underline self-start sm:self-center shrink-0">
+      <button id="view-alerts-btn" type="button" class="text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline self-start sm:self-center shrink-0">
         Manage Alerts →
       </button>
     </div>
 
-    <!-- TAB 1: OVERVIEW & RANKINGS -->
+    <!-- TAB 1: OVERVIEW & RANKINGS (Apple Weather Layout) -->
     <section id="tab-overview" class="space-y-5">
 
-      <!-- WU-Style Condition Hero + Horizontal KPI Tiles + Base/Mid/Summit Snow Type -->
-      <div class="wu-card rounded-xl overflow-hidden">
-        <div class="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div class="space-y-1.5 max-w-2xl">
-            <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-wu-blue dark:text-sky-400">
-              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-              <span id="hero-kicker-label">Top 72-Hour Powder Window</span>
-            </div>
-            <div class="flex flex-wrap items-baseline gap-2.5">
-              <h2 id="best-resort-name" class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">—</h2>
-              <span id="best-window-region" class="text-xs font-medium text-slate-500 dark:text-slate-400"></span>
-            </div>
-            <p id="best-window-summary" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">Evaluating forecast…</p>
-          </div>
+      <!-- Centered Floating Atmospheric Hero (modeled on Apple Weather) -->
+      <div class="text-center pt-3 pb-2 px-2 space-y-1.5">
+        <div id="hero-kicker-label" class="aw-kicker text-slate-700/80 dark:text-slate-200/70">Top 72-Hour Powder Window</div>
+        <h2 id="best-resort-name" class="text-3xl sm:text-4xl font-medium tracking-tight text-slate-900 dark:text-white">—</h2>
+        <div id="best-window-region" class="text-xs text-slate-600 dark:text-slate-300/75"></div>
 
-          <div class="flex items-center gap-4 shrink-0">
-            <div class="relative w-20 h-20 rounded-full score-ring p-[6px] flex items-center justify-center" id="best-score-ring">
-              <div class="w-full h-full rounded-full bg-white dark:bg-[#131d31] flex flex-col items-center justify-center">
-                <span id="best-score-val" class="text-2xl font-bold tabular-nums leading-none text-slate-900 dark:text-white">—</span>
-                <span class="text-[9px] font-semibold uppercase tracking-wider text-slate-500 mt-0.5">/ 100</span>
-              </div>
-            </div>
-            <div class="space-y-1.5">
-              <button id="inspect-best-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-wu-blue hover:bg-sky-700 text-white text-xs font-semibold transition">
-                <i data-lucide="line-chart" class="w-3.5 h-3.5"></i> Full 72-Hr View
-              </button>
-              <div id="best-window-time" class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Peak: —</div>
-            </div>
-          </div>
-        </div>
+        <div id="hero-big-temp" class="aw-hero-temp text-slate-900 dark:text-white pt-1">—°</div>
 
-        <!-- Horizontal KPI Tiles -->
-        <div id="wu-kpi-tiles" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-700/80 bg-slate-50/70 dark:bg-slate-900/40"></div>
+        <div id="hero-snow-condition" class="flex items-center justify-center gap-2 flex-wrap text-sm font-medium text-slate-800 dark:text-slate-100"></div>
+        <div id="hero-hi-lo" class="text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200/85">H:—°  L:—°</div>
+        <p id="best-window-summary" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300/80 max-w-2xl mx-auto pt-1 leading-relaxed">Evaluating forecast…</p>
 
-        <!-- NEW: Snow Conditions by Elevation (Base / Mid-Mountain / Summit) -->
-        <div class="px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#131d31]">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100" id="hero-snowtype-title">Snow Conditions by Elevation — Summit / Mid-Mountain / Base</h3>
-              <p class="text-[11px] text-slate-500 dark:text-slate-400">Expected 72-hour snow surface from elevation-specific temp, rain/snow phase, wind/gusts, humidity, SLR &amp; freezing level</p>
-            </div>
-            <div class="inline-flex rounded-md border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px]">
-              <button type="button" data-band-window="next72h" class="band-window-btn px-2.5 py-1 rounded bg-white dark:bg-sky-500/25 text-wu-blue dark:text-sky-300 font-semibold shadow-sm">72-Hr</button>
-              <button type="button" data-band-window="next24h" class="band-window-btn px-2.5 py-1 rounded text-slate-600 dark:text-slate-400">Next 24h</button>
-            </div>
-          </div>
-          <div id="hero-elevation-bands" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
-        </div>
-
-        <!-- NEW: 72-Hour Snow Conditions Evolution Timeline (12 x 6-hr blocks) -->
-        <div class="px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-900/25 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100" id="hero-timeline-title">72-Hour Snow Conditions Forecast</h3>
-              <p class="text-[11px] text-slate-500 dark:text-slate-400">6-hour evolution tracking fresh snow accumulation, wind-packing &amp; melt-freeze crusts · Click any block to inspect</p>
-            </div>
-            <div id="hero-best-surface-pill" class="text-[11px]"></div>
-          </div>
-
-          <div class="table-scroll" tabindex="0" role="region" aria-label="72-hour snow conditions forecast timeline">
-            <div id="hero-snow-timeline" class="min-w-[820px]"></div>
-          </div>
-
-          <div id="hero-timeline-detail" class="grid grid-cols-1 md:grid-cols-3 gap-2.5"></div>
-          <div id="hero-timeline-transitions" class="flex flex-wrap gap-1.5"></div>
-        </div>
-
-        <!-- WU Combined Hourly Weather Strip -->
-        <div class="px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700/80">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <div>
-              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200" id="hero-strip-title">72-Hour Combined Weather Strip</h3>
-              <p class="text-[11px] text-slate-500 dark:text-slate-400">Mid-mountain temperature (°F), hourly snowfall (in), and wind speed (mph)</p>
-            </div>
-            <div class="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300">
-              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#0068ad]/75 inline-block"></span> Snow (in)</span>
-              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-0.5 bg-[#dc2626] inline-block"></span> Temp (°F)</span>
-              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-0.5 bg-[#d97706] inline-block"></span> Wind (mph)</span>
-            </div>
-          </div>
-          <div class="relative h-56">
-            <canvas id="heroStripChart"></canvas>
-          </div>
+        <div class="flex items-center justify-center gap-2.5 flex-wrap pt-2.5">
+          <span id="hero-score-pill" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/75 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white backdrop-blur-md"></span>
+          <button id="inspect-best-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-sky-600 dark:bg-white/18 hover:bg-sky-700 dark:hover:bg-white/25 border border-transparent dark:border-white/20 text-white text-xs font-semibold transition backdrop-blur-md">
+            <i data-lucide="line-chart" class="w-3.5 h-3.5"></i> Full 72-Hr Forecast →
+          </button>
         </div>
       </div>
 
-      <!-- TRIP-DAY PLANNER / COMPARISON CARD -->
-      <div class="wu-card rounded-xl overflow-hidden border-l-4 border-l-[#0068ad] dark:border-l-sky-400">
-        <div class="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <!-- Apple Weather "Conditions" 72-Hour Horizontal Strip -->
+      <div class="wu-card p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-900/10 dark:border-white/10">
+          <div>
+            <div class="aw-kicker text-slate-600 dark:text-slate-300/65 flex items-center gap-1.5">
+              <i data-lucide="clock" class="w-3.5 h-3.5"></i> Conditions · 72-Hour Hourly Forecast
+            </div>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mt-0.5">Predicted snow surface, hourly accumulation &amp; temperature — scroll right for all 72 hours</p>
+          </div>
+          <div class="aw-segmented" role="group" aria-label="Hourly forecast elevation band">
+            <button type="button" data-hourly-band="summit" class="hourly-band-btn aw-seg-btn">Summit</button>
+            <button type="button" data-hourly-band="mid" class="hourly-band-btn aw-seg-btn active">Mid</button>
+            <button type="button" data-hourly-band="base" class="hourly-band-btn aw-seg-btn">Base</button>
+          </div>
+        </div>
+        <div class="aw-hourly-scroll pb-2" tabindex="0" role="region" aria-label="72-hour hourly conditions and snow predictions">
+          <div id="aw-hourly-strip" class="flex items-stretch gap-1 min-w-max"></div>
+        </div>
+      </div>
+
+      <!-- Apple Weather Bento Metrics Grid (6 modular glass widgets) -->
+      <div id="aw-bento-tiles" class="grid grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+
+      <!-- 2-Column: 7-Day Forecast (Apple Weather rows) + Snow Conditions by Elevation -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="wu-card p-4 sm:p-5 lg:col-span-6 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-900/10 dark:border-white/10">
+            <div class="aw-kicker text-slate-600 dark:text-slate-300/65 flex items-center gap-1.5">
+              <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i> 7-Day Forecast &amp; Snow Conditions
+            </div>
+            <span class="text-[10px] text-slate-500 dark:text-slate-400">Tap row to compare</span>
+          </div>
+          <div id="aw-7day-list" class="divide-y divide-slate-900/8 dark:divide-white/8"></div>
+        </div>
+
+        <div class="wu-card p-4 sm:p-5 lg:col-span-6 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-900/10 dark:border-white/10">
+            <div>
+              <h3 class="aw-kicker text-slate-700 dark:text-slate-200/80" id="hero-snowtype-title">Snow Conditions by Elevation</h3>
+              <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mt-0.5">Summit, Mid-Mountain &amp; Base surface outlook</p>
+            </div>
+            <div class="aw-segmented">
+              <button type="button" data-band-window="next72h" class="band-window-btn aw-seg-btn active">72-Hr</button>
+              <button type="button" data-band-window="next24h" class="band-window-btn aw-seg-btn">Next 24h</button>
+            </div>
+          </div>
+          <div id="hero-elevation-bands" class="grid grid-cols-1 gap-2.5 flex-1"></div>
+        </div>
+      </div>
+
+      <!-- 72-Hour Snow Conditions Evolution Timeline (12 x 6-hr blocks) -->
+      <div class="wu-card p-4 sm:p-5 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-900/10 dark:border-white/10">
+          <div>
+            <h3 class="aw-kicker text-slate-700 dark:text-slate-200/85" id="hero-timeline-title">72-Hour Snow Conditions Forecast</h3>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mt-0.5">6-hour evolution tracking fresh snow accumulation, wind-packing &amp; melt-freeze crusts · Click any block to inspect</p>
+          </div>
+          <div id="hero-best-surface-pill" class="text-[11px]"></div>
+        </div>
+
+        <div class="table-scroll" tabindex="0" role="region" aria-label="72-hour snow conditions forecast timeline">
+          <div id="hero-snow-timeline" class="min-w-[1000px]"></div>
+        </div>
+
+        <div id="hero-timeline-detail" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+        <div id="hero-timeline-transitions" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- 72-Hour Combined Weather Strip Chart -->
+      <div class="wu-card p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="aw-kicker text-slate-700 dark:text-slate-200/85" id="hero-strip-title">72-Hour Combined Weather Strip</h3>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mt-0.5">Mid-mountain temperature (°F), hourly snowfall (in), and wind speed (mph) — hover for snow condition</p>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500/80 inline-block"></span> Snow (in)</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-rose-500 inline-block"></span> Temp (°F)</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-amber-400 inline-block"></span> Wind (mph)</span>
+          </div>
+        </div>
+        <div class="relative h-56">
+          <canvas id="heroStripChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Pinned Trip-Day Comparison Card -->
+      <div class="wu-card overflow-hidden">
+        <div class="px-4 sm:px-6 py-4 border-b border-slate-900/10 dark:border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 dark:bg-sky-500/20 text-blue-800 dark:text-sky-300">
-                <i data-lucide="calendar-check" class="w-3 h-3"></i> Pinned Trip-Day Comparison
+              <span class="inline-flex items-center gap-1 aw-kicker text-sky-700 dark:text-sky-300">
+                <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i> Pinned Trip-Day Comparison
               </span>
-              <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Side-by-side 3-resort snow-type planner</span>
+              <span class="text-[11px] text-slate-500 dark:text-slate-400">Side-by-side 3-resort snow-type planner</span>
             </div>
-            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-1">Ski Bluewood Day-Trip Planner — <span id="trip-day-heading" class="text-wu-blue dark:text-sky-400">—</span></h2>
+            <h2 class="text-base sm:text-lg font-semibold text-slate-900 dark:text-white mt-1">Ski Bluewood Day-Trip Planner — <span id="trip-day-heading" class="text-sky-700 dark:text-sky-300">—</span></h2>
           </div>
 
           <div class="flex flex-wrap items-center gap-2 text-xs">
-            <select id="trip-day-select" aria-label="Select Trip Day" class="rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white px-2.5 py-1.5 font-medium focus:outline-none focus:border-wu-blue"></select>
-            <select id="trip-slot-1" aria-label="Resort Slot 1" class="rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white px-2.5 py-1.5 focus:outline-none focus:border-wu-blue"></select>
-            <select id="trip-slot-2" aria-label="Resort Slot 2" class="rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white px-2.5 py-1.5 focus:outline-none focus:border-wu-blue"></select>
-            <select id="trip-slot-3" aria-label="Resort Slot 3" class="rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white px-2.5 py-1.5 focus:outline-none focus:border-wu-blue"></select>
+            <select id="trip-day-select" aria-label="Select Trip Day" class="rounded-full border border-slate-900/15 dark:border-white/15 bg-white/75 dark:bg-white/10 text-slate-900 dark:text-white px-3 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-sky-400"></select>
+            <select id="trip-slot-1" aria-label="Resort Slot 1" class="rounded-full border border-slate-900/15 dark:border-white/15 bg-white/75 dark:bg-white/10 text-slate-900 dark:text-white px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400"></select>
+            <select id="trip-slot-2" aria-label="Resort Slot 2" class="rounded-full border border-slate-900/15 dark:border-white/15 bg-white/75 dark:bg-white/10 text-slate-900 dark:text-white px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400"></select>
+            <select id="trip-slot-3" aria-label="Resort Slot 3" class="rounded-full border border-slate-900/15 dark:border-white/15 bg-white/75 dark:bg-white/10 text-slate-900 dark:text-white px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400"></select>
           </div>
         </div>
-        <div id="trip-comparison-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-700/80"></div>
+        <div id="trip-comparison-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-900/10 dark:divide-white/10"></div>
       </div>
 
       <!-- Scoring Model Weights Strip -->
-      <div class="wu-card rounded-xl p-4 sm:p-5">
+      <div class="wu-card p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2">
-            <i data-lucide="sliders" class="w-4 h-4 text-wu-blue dark:text-sky-400"></i>
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">72-Hour Snow-State Scoring Model</h3>
-            <span class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">Live weights sync across Overview &amp; Backtest Lab</span>
+            <i data-lucide="sliders" class="w-4 h-4 text-sky-700 dark:text-sky-300"></i>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white">72-Hour Snow-State Scoring Model</h3>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">Live weights sync across Overview &amp; Backtest</span>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
-            <select id="sort-select" class="text-xs rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 px-2.5 py-1.5 focus:outline-none focus:border-wu-blue">
+            <select id="sort-select" class="text-xs rounded-full bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-800 dark:text-slate-100 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400">
               <option value="score">Sort: Powder Score</option>
               <option value="snow72">Sort: 72h New Snow (in)</option>
               <option value="base">Sort: Est. Base Depth (in)</option>
               <option value="summit">Sort: Summit Elev (ft)</option>
               <option value="wind">Sort: Lowest Wind (mph)</option>
             </select>
-            <button id="open-backtest-btn" type="button" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-md bg-blue-50 dark:bg-sky-500/15 border border-blue-200 dark:border-sky-400/35 text-wu-blue dark:text-sky-300 hover:bg-blue-100 transition">
+            <button id="open-backtest-btn" type="button" class="text-[11px] font-semibold px-3 py-1.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-800 dark:text-sky-200 hover:bg-sky-500/25 transition">
               Auto-Tune in Backtest
             </button>
-            <button id="reset-weights-btn" type="button" class="text-[11px] font-medium px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <button id="reset-weights-btn" type="button" class="text-[11px] font-medium px-3 py-1.5 rounded-full border border-slate-900/15 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-900/5 dark:hover:bg-white/10 transition">
               Reset
             </button>
           </div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4 pt-3 border-t border-slate-200 dark:border-slate-700/80">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4 pt-3 border-t border-slate-900/10 dark:border-white/10">
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Snowfall (24–72h)</span>
-              <span id="w-snow-lbl" class="font-bold text-wu-blue dark:text-sky-400 tabular-nums">40%</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Snowfall (24–72h)</span>
+              <span id="w-snow-lbl" class="font-bold text-sky-700 dark:text-sky-300 tabular-nums">40%</span>
             </div>
             <input id="w-snow" type="range" min="10" max="70" value="40" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Freeze / Rain-Line Risk</span>
-              <span id="w-freeze-lbl" class="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">25%</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Freeze / Rain-Line Risk</span>
+              <span id="w-freeze-lbl" class="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">25%</span>
             </div>
             <input id="w-freeze" type="range" min="5" max="50" value="25" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Wind &amp; Exposure</span>
-              <span id="w-wind-lbl" class="font-bold text-amber-600 dark:text-amber-400 tabular-nums">20%</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Wind &amp; Exposure</span>
+              <span id="w-wind-lbl" class="font-bold text-amber-700 dark:text-amber-300 tabular-nums">20%</span>
             </div>
             <input id="w-wind" type="range" min="5" max="40" value="20" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Temp &amp; Snow Quality</span>
-              <span id="w-temp-lbl" class="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">15%</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Temp &amp; Snow Quality</span>
+              <span id="w-temp-lbl" class="font-bold text-cyan-700 dark:text-cyan-300 tabular-nums">15%</span>
             </div>
             <input id="w-temp" type="range" min="5" max="40" value="15" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
@@ -321,22 +347,22 @@
       </div>
 
       <!-- 8 Resort Cards Grid -->
-      <div id="resort-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+      <div id="resort-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5"></div>
 
       <!-- Overview Comparative Charts -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="wu-card rounded-xl p-4 sm:p-5">
+        <div class="wu-card p-4 sm:p-5">
           <div class="flex items-center justify-between mb-3">
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">72-Hour Score Breakdown by Resort</h3>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white">72-Hour Score Breakdown by Resort</h3>
             <span class="text-[11px] text-slate-500 dark:text-slate-400">Weighted pts (0–100)</span>
           </div>
           <div class="relative h-72">
             <canvas id="scoreBreakdownChart"></canvas>
           </div>
         </div>
-        <div class="wu-card rounded-xl p-4 sm:p-5">
+        <div class="wu-card p-4 sm:p-5">
           <div class="flex items-center justify-between mb-3">
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">72-Hour New Snow vs. Freezing Level</h3>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white">72-Hour New Snow vs. Freezing Level</h3>
             <span class="text-[11px] text-slate-500 dark:text-slate-400">Inches vs. Feet AMSL</span>
           </div>
           <div class="relative h-72">
@@ -346,58 +372,128 @@
       </div>
     </section>
 
-    <!-- TAB 2: 72-HR FORECAST DEEP DIVE -->
+    <!-- TAB 2: 72-HR FORECAST DEEP DIVE (Apple Weather Conditions Sheet) -->
     <section id="tab-deepdive" class="hidden space-y-5">
-      <div class="wu-card rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="wu-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 class="text-lg font-bold text-slate-900 dark:text-white">72-Hour Hourly Forecast &amp; Window Breakdown</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Inspect hourly snowfall (in), temperature (°F), wind (mph), freezing level (ft), and snow type by elevation.</p>
+          <h2 class="text-lg font-semibold text-slate-900 dark:text-white">72-Hour Hourly Forecast &amp; Snow Predictions</h2>
+          <p class="text-xs text-slate-600 dark:text-slate-300/75">Explore temperature, feels-like, snowfall, wind, freezing level, and predicted snow surface (chalk, powder, slab, crust) across every elevation band.</p>
         </div>
-        <select id="deepdive-resort-select" class="text-sm rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:border-wu-blue"></select>
+        <select id="deepdive-resort-select" class="text-sm rounded-full bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-900 dark:text-white px-4 py-2 font-medium focus:outline-none focus:ring-2 focus:ring-sky-400"></select>
       </div>
 
-      <div id="deepdive-header-card" class="wu-card rounded-xl p-4 sm:p-5"></div>
+      <!-- Apple Weather Conditions Sheet (modeled on attached screenshot 1) -->
+      <div class="wu-card rounded-3xl p-4 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+            <i data-lucide="cloud-snow" class="w-4 h-4 text-sky-600 dark:text-sky-300"></i>
+            <span>Conditions · 72-Hour Snow Forecast</span>
+          </div>
+          <div class="aw-segmented" role="group" aria-label="Deep dive elevation band">
+            <button type="button" data-dd-band="summit" class="dd-band-btn aw-seg-btn">Summit</button>
+            <button type="button" data-dd-band="mid" class="dd-band-btn aw-seg-btn active">Mid-Mtn</button>
+            <button type="button" data-dd-band="base" class="dd-band-btn aw-seg-btn">Base</button>
+          </div>
+        </div>
+
+        <!-- Circular Day Picker Row -->
+        <div class="space-y-1.5 border-b border-slate-900/10 dark:border-white/10 pb-3">
+          <div id="dd-day-pills" class="flex items-center justify-center gap-1 sm:gap-3 flex-wrap"></div>
+          <div id="dd-date-heading" class="text-center text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200"></div>
+        </div>
+
+        <!-- Headline Readout + Prominent Snow Condition Prediction -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div id="dd-hero-temp-range" class="flex items-baseline gap-2.5 flex-wrap"></div>
+            <div id="dd-hero-metric-sub" class="text-xs text-slate-600 dark:text-slate-300/75">Actual temperature &amp; predicted snow surface</div>
+          </div>
+          <div id="dd-hero-snow-cond" class="flex flex-wrap items-center gap-2 justify-end"></div>
+        </div>
+
+        <!-- Aligned 6-Hour Snow-Condition Prediction Strip directly above chart -->
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Snow condition predictions aligned above forecast chart">
+          <div id="dd-cond-strip" class="grid gap-1.5 min-w-[680px]"></div>
+        </div>
+
+        <!-- Smooth Apple Weather Chart (right-aligned Y-axis) -->
+        <div class="relative h-64 sm:h-72">
+          <canvas id="ddConditionsChart"></canvas>
+        </div>
+
+        <!-- Segmented Metric Control right beneath chart -->
+        <div class="space-y-2 pt-1">
+          <div class="flex justify-center">
+            <div class="aw-segmented overflow-x-auto max-w-full" role="group" aria-label="Forecast chart metric">
+              <button type="button" data-dd-metric="actual" class="dd-metric-btn aw-seg-btn active">Actual</button>
+              <button type="button" data-dd-metric="feelslike" class="dd-metric-btn aw-seg-btn">Feels Like</button>
+              <button type="button" data-dd-metric="snow" class="dd-metric-btn aw-seg-btn">Snowfall</button>
+              <button type="button" data-dd-metric="wind" class="dd-metric-btn aw-seg-btn">Wind</button>
+              <button type="button" data-dd-metric="freeze" class="dd-metric-btn aw-seg-btn">Freezing Lvl</button>
+            </div>
+          </div>
+          <p id="dd-metric-caption" class="text-xs text-center text-slate-600 dark:text-slate-300/80 max-w-3xl mx-auto leading-relaxed"></p>
+        </div>
+      </div>
+
+      <div id="deepdive-header-card" class="wu-card p-4 sm:p-5"></div>
+
+      <!-- 72-Hour Snow Conditions Evolution Matrix (Summit / Mid / Base) -->
+      <div class="wu-card p-4 sm:p-5 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-900/10 dark:border-white/10">
+          <div>
+            <h3 class="aw-kicker text-slate-700 dark:text-slate-200/85" id="dd-timeline-title">72-Hour Snow Conditions Matrix</h3>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mt-0.5">6-hour surface evolution across Summit, Mid-Mountain &amp; Base — synced with the sheet above</p>
+          </div>
+          <div id="dd-best-surface-pill" class="text-[11px]"></div>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Deep dive 72-hour snow conditions matrix">
+          <div id="dd-snow-timeline" class="min-w-[1000px]"></div>
+        </div>
+        <div id="dd-timeline-detail" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+        <div id="dd-timeline-transitions" class="flex flex-wrap gap-1.5"></div>
+      </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="wu-card rounded-xl p-4 sm:p-5">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Hourly Snowfall (in) &amp; Snow-State Score</h3>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3">Mid-mountain snowfall rate and composite hourly score</p>
+        <div class="wu-card p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Hourly Snowfall (in) &amp; Snow-State Score</h3>
+          <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mb-3">Mid-mountain snowfall rate and composite hourly score — hover for snow type</p>
           <div class="relative h-72">
             <canvas id="ddSnowChart"></canvas>
           </div>
         </div>
-        <div class="wu-card rounded-xl p-4 sm:p-5">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Temperature (°F) &amp; Wind Speed (mph)</h3>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3">Mid-mountain curve · dry powder band 18–29°F</p>
+        <div class="wu-card p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Temperature (°F) &amp; Wind Speed (mph)</h3>
+          <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mb-3">Mid-mountain curve · dry powder band 18–29°F</p>
           <div class="relative h-72">
             <canvas id="ddTempWindChart"></canvas>
           </div>
         </div>
       </div>
 
-      <div class="wu-card rounded-xl p-4 sm:p-5">
-        <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Freezing Level vs. Resort Vertical Band (ft)</h3>
-        <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3">Rain-snow line risk relative to base and summit elevations</p>
+      <div class="wu-card p-4 sm:p-5">
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Freezing Level vs. Resort Vertical Band (ft)</h3>
+        <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mb-3">Rain-snow line risk relative to base and summit elevations</p>
         <div class="relative h-72">
           <canvas id="ddFreezeChart"></canvas>
         </div>
       </div>
 
-      <div class="wu-card rounded-xl p-4 sm:p-5">
+      <div class="wu-card p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white" id="dd-windows-title">72-Hour Snow Evolution (6-Hour Blocks)</h3>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400" id="dd-windows-subtitle">Tracks fresh snow buffer, wind-packing, and melt-freeze crusts across Base, Mid-Mountain &amp; Summit.</p>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white" id="dd-windows-title">72-Hour Snow Evolution (6-Hour Blocks)</h3>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300/70" id="dd-windows-subtitle">Tracks fresh snow buffer, wind-packing, and melt-freeze crusts across Base, Mid-Mountain &amp; Summit.</p>
           </div>
-          <div class="inline-flex rounded-md border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px]">
-            <button type="button" data-dd-mode="6h" class="dd-mode-btn px-2.5 py-1 rounded bg-white dark:bg-sky-500/25 text-wu-blue dark:text-sky-300 font-semibold shadow-sm">6-Hr Snow Evolution</button>
-            <button type="button" data-dd-mode="12h" class="dd-mode-btn px-2.5 py-1 rounded text-slate-600 dark:text-slate-400">12-Hr Summary</button>
+          <div class="aw-segmented">
+            <button type="button" data-dd-mode="6h" class="dd-mode-btn aw-seg-btn active">6-Hr Snow Evolution</button>
+            <button type="button" data-dd-mode="12h" class="dd-mode-btn aw-seg-btn">12-Hr Summary</button>
           </div>
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Forecast snow evolution summary windows">
           <table class="w-full text-left text-xs border-collapse min-w-[820px]">
             <thead id="dd-windows-thead">
-              <tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
+              <tr class="border-b border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300/70 uppercase tracking-wider text-[10px]">
                 <th class="py-2 pr-3">Window</th>
                 <th class="py-2 px-3">New / Fresh</th>
                 <th class="py-2 px-3">Temp</th>
@@ -407,7 +503,7 @@
                 <th class="py-2 pl-3 text-right">Score</th>
               </tr>
             </thead>
-            <tbody id="dd-windows-tbody" class="divide-y divide-slate-200/80 dark:divide-slate-800"></tbody>
+            <tbody id="dd-windows-tbody" class="divide-y divide-slate-900/8 dark:divide-white/8"></tbody>
           </table>
         </div>
       </div>
@@ -415,19 +511,19 @@
 
     <!-- TAB 3: SNOTEL TIME-SERIES PLOTS -->
     <section id="tab-snotel" class="hidden space-y-5">
-      <div class="wu-card rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="wu-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-wu-blue dark:text-sky-400">
+          <div class="aw-kicker text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
             <i data-lucide="radio" class="w-3.5 h-3.5"></i> NRCS SNOTEL Telemetry
           </div>
-          <h2 class="text-lg font-bold text-slate-900 dark:text-white mt-0.5">SNOTEL Time-Series Plots (Depth, SWE, Temp &amp; Ridge Wind)</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">8 live Washington NRCS AWDB SNOTEL stations paired with each resort.</p>
+          <h2 class="text-lg font-semibold text-slate-900 dark:text-white mt-0.5">SNOTEL Time-Series Plots (Depth, SWE, Temp &amp; Ridge Wind)</h2>
+          <p class="text-xs text-slate-600 dark:text-slate-300/75 mt-0.5">8 live Washington NRCS AWDB SNOTEL stations paired with each resort.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <select id="snotel-resort-select" class="text-xs sm:text-sm rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:border-wu-blue"></select>
-          <div class="inline-flex rounded-md border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
-            <button type="button" data-snotel-range="7d" class="snotel-range-btn px-2.5 py-1 rounded bg-white dark:bg-sky-500/25 text-wu-blue dark:text-sky-300 font-semibold shadow-sm">7-Day</button>
-            <button type="button" data-snotel-range="72h" class="snotel-range-btn px-2.5 py-1 rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">72-Hr</button>
+          <select id="snotel-resort-select" class="text-xs sm:text-sm rounded-full bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-900 dark:text-white px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400"></select>
+          <div class="aw-segmented">
+            <button type="button" data-snotel-range="7d" class="snotel-range-btn aw-seg-btn active">7-Day</button>
+            <button type="button" data-snotel-range="72h" class="snotel-range-btn aw-seg-btn">72-Hr</button>
           </div>
         </div>
       </div>
@@ -435,42 +531,42 @@
       <div id="snotel-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-3"></div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="wu-card rounded-xl p-4 sm:p-5 lg:col-span-2">
+        <div class="wu-card p-4 sm:p-5 lg:col-span-2">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
-              <h3 class="text-sm font-bold text-slate-900 dark:text-white">Snow Depth &amp; Snow Water Equivalent (SWE)</h3>
-              <p class="text-[11px] text-slate-500 dark:text-slate-400">Dual-axis inches trend · density tracks maritime vs. dry powder ratio</p>
+              <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Snow Depth &amp; Snow Water Equivalent (SWE)</h3>
+              <p class="text-[11px] text-slate-600 dark:text-slate-300/70">Dual-axis inches trend · density tracks maritime vs. dry powder ratio</p>
             </div>
-            <span id="snotel-source-tag" class="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-amber-300 bg-amber-50 dark:bg-amber-500/15 dark:border-amber-500/30 text-amber-800 dark:text-amber-300">NRCS Baseline Snapshot</span>
+            <span id="snotel-source-tag" class="text-[10px] font-semibold px-2.5 py-0.5 rounded-full border border-amber-400/50 bg-amber-500/15 text-amber-900 dark:text-amber-200">NRCS Baseline Snapshot</span>
           </div>
           <div class="relative h-72">
             <canvas id="snotelDepthSweChart"></canvas>
           </div>
         </div>
 
-        <div class="wu-card rounded-xl p-4 sm:p-5">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Air Temperature Trend (°F)</h3>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3">Station elevation observed temperature with 32°F freezing reference</p>
+        <div class="wu-card p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Air Temperature Trend (°F)</h3>
+          <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mb-3">Station elevation observed temperature with 32°F freezing reference</p>
           <div class="relative h-64">
             <canvas id="snotelTempChart"></canvas>
           </div>
         </div>
 
-        <div class="wu-card rounded-xl p-4 sm:p-5">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Modeled Ridge Wind Forecast (mph)</h3>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3">Open-Meteo mid-mountain wind · 25 mph line flags wind-slab transport</p>
+        <div class="wu-card p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Modeled Ridge Wind Forecast (mph)</h3>
+          <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mb-3">Open-Meteo mid-mountain wind · 25 mph line flags wind-slab transport</p>
           <div class="relative h-64">
             <canvas id="snotelWindChart"></canvas>
           </div>
         </div>
       </div>
 
-      <div class="wu-card rounded-xl p-4 sm:p-5">
-        <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-3">Washington SNOTEL Reference Network</h3>
+      <div class="wu-card p-4 sm:p-5">
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Washington SNOTEL Reference Network</h3>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Washington SNOTEL reference network">
           <table class="w-full text-left text-xs border-collapse min-w-[640px]">
             <thead>
-              <tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
+              <tr class="border-b border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300/70 uppercase tracking-wider text-[10px]">
                 <th class="py-2 pr-3">Resort</th>
                 <th class="py-2 px-3">Nearest SNOTEL</th>
                 <th class="py-2 px-3">Station Elev</th>
@@ -481,7 +577,7 @@
                 <th class="py-2 pl-3 text-right">Density</th>
               </tr>
             </thead>
-            <tbody id="snotel-network-tbody" class="divide-y divide-slate-200/80 dark:divide-slate-800"></tbody>
+            <tbody id="snotel-network-tbody" class="divide-y divide-slate-900/8 dark:divide-white/8"></tbody>
           </table>
         </div>
       </div>
@@ -489,20 +585,20 @@
 
     <!-- TAB 4: ELEVATION & BASE DEPTH -->
     <section id="tab-elevation" class="hidden space-y-5">
-      <div class="wu-card rounded-xl p-5 space-y-4">
+      <div class="wu-card p-5 space-y-4">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h2 class="text-lg font-bold text-slate-900 dark:text-white">Elevation-Based Base Depth Estimator</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Slide target elevation (ft) to model snowpack depth (in), lapse-rate temp (°F), and rain/snow phase.</p>
+            <h2 class="text-lg font-semibold text-slate-900 dark:text-white">Elevation-Based Base Depth Estimator</h2>
+            <p class="text-xs text-slate-600 dark:text-slate-300/75 mt-0.5">Slide target elevation (ft) to model snowpack depth (in), lapse-rate temp (°F), and rain/snow phase.</p>
           </div>
-          <div class="flex items-center gap-3 wu-subcard rounded-lg px-4 py-2 shrink-0">
-            <span class="text-xs text-slate-500 dark:text-slate-400">Target Elevation</span>
-            <span id="elev-slider-val" class="text-xl font-bold text-wu-blue dark:text-sky-400 tabular-nums">4,800 ft</span>
+          <div class="flex items-center gap-3 wu-subcard px-4 py-2 shrink-0">
+            <span class="text-xs text-slate-600 dark:text-slate-300/75">Target Elevation</span>
+            <span id="elev-slider-val" class="text-xl font-semibold text-sky-700 dark:text-sky-300 tabular-nums">4,800 ft</span>
           </div>
         </div>
         <div class="space-y-1.5">
           <input id="elev-slider" type="range" min="2500" max="7500" step="100" value="4800" class="w-full h-2 rounded-lg cursor-pointer" />
-          <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+          <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-300/70 tabular-nums">
             <span>2,500 ft (Snoqualmie East)</span>
             <span>4,500 ft (Mid-Cascade Passes)</span>
             <span>6,000 ft (Upper Alpine)</span>
@@ -512,26 +608,26 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="wu-card rounded-xl p-4 sm:p-5">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Estimated Snow Depth at Selected Elevation (in)</h3>
+        <div class="wu-card p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Estimated Snow Depth at Selected Elevation (in)</h3>
           <div class="relative h-72 mt-3">
             <canvas id="elevDepthChart"></canvas>
           </div>
         </div>
-        <div class="wu-card rounded-xl p-4 sm:p-5">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Resort Vertical Elevation Ranges (ft AMSL)</h3>
+        <div class="wu-card p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Resort Vertical Elevation Ranges (ft AMSL)</h3>
           <div class="relative h-72 mt-3">
             <canvas id="elevRangeChart"></canvas>
           </div>
         </div>
       </div>
 
-      <div class="wu-card rounded-xl p-4 sm:p-5">
-        <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-3">Resort Elevation Breakdown at <span id="elev-table-target" class="text-wu-blue dark:text-sky-400">4,800 ft</span></h3>
+      <div class="wu-card p-4 sm:p-5">
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Resort Elevation Breakdown at <span id="elev-table-target" class="text-sky-700 dark:text-sky-300">4,800 ft</span></h3>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Resort elevation breakdown table">
           <table class="w-full text-left text-xs border-collapse min-w-[600px]">
             <thead>
-              <tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
+              <tr class="border-b border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300/70 uppercase tracking-wider text-[10px]">
                 <th class="py-2 pr-3">Resort</th>
                 <th class="py-2 px-3">Base / Summit</th>
                 <th class="py-2 px-3">Est. Depth</th>
@@ -540,7 +636,7 @@
                 <th class="py-2 pl-3 text-right">Elevation Fit</th>
               </tr>
             </thead>
-            <tbody id="elev-tbody" class="divide-y divide-slate-200/80 dark:divide-slate-800"></tbody>
+            <tbody id="elev-tbody" class="divide-y divide-slate-900/8 dark:divide-white/8"></tbody>
           </table>
         </div>
       </div>
@@ -548,41 +644,41 @@
 
     <!-- TAB 5: LAPSE-RATE & FREEZING-LEVEL MODELING -->
     <section id="tab-lapse" class="hidden space-y-5">
-      <div class="wu-card rounded-xl p-5 space-y-4">
+      <div class="wu-card p-5 space-y-4">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-wu-blue dark:text-sky-400">
+            <div class="aw-kicker text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
               <i data-lucide="thermometer-snowflake" class="w-3.5 h-3.5"></i> Atmospheric Physics Calculator
             </div>
-            <h2 class="text-lg font-bold text-slate-900 dark:text-white mt-0.5">Lapse-Rate &amp; Freezing-Level Modeler</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Model the 32°F freezing level and transition rain-snow line using dry vs. moist adiabatic lapse rates (°F per 1,000 ft).</p>
+            <h2 class="text-lg font-semibold text-slate-900 dark:text-white mt-0.5">Lapse-Rate &amp; Freezing-Level Modeler</h2>
+            <p class="text-xs text-slate-600 dark:text-slate-300/75 mt-0.5">Model the 32°F freezing level and transition rain-snow line using dry vs. moist adiabatic lapse rates (°F per 1,000 ft).</p>
           </div>
-          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-            <button type="button" data-lapse-preset="3.5" class="lapse-preset-btn text-[11px] font-semibold px-2.5 py-1.5 rounded-md bg-wu-blue text-white">Moist (3.5°F)</button>
-            <button type="button" data-lapse-preset="3.8" class="lapse-preset-btn text-[11px] font-semibold px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">Std (3.8°F)</button>
-            <button type="button" data-lapse-preset="5.4" class="lapse-preset-btn text-[11px] font-semibold px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">Dry (5.4°F)</button>
+          <div class="aw-segmented shrink-0">
+            <button type="button" data-lapse-preset="3.5" class="lapse-preset-btn aw-seg-btn active">Moist (3.5°F)</button>
+            <button type="button" data-lapse-preset="3.8" class="lapse-preset-btn aw-seg-btn">Std (3.8°F)</button>
+            <button type="button" data-lapse-preset="5.4" class="lapse-preset-btn aw-seg-btn">Dry (5.4°F)</button>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-slate-200 dark:border-slate-700/80">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-slate-900/10 dark:border-white/10">
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Reference / Surface Temp</span>
-              <span id="lapse-temp-val" class="font-bold text-wu-blue dark:text-sky-400 tabular-nums">36.0°F</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Reference / Surface Temp</span>
+              <span id="lapse-temp-val" class="font-bold text-sky-700 dark:text-sky-300 tabular-nums">36.0°F</span>
             </div>
             <input id="lapse-temp-slider" type="range" min="10" max="58" step="0.5" value="36" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Reference Elevation</span>
-              <span id="lapse-elev-val" class="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">2,000 ft</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Reference Elevation</span>
+              <span id="lapse-elev-val" class="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">2,000 ft</span>
             </div>
             <input id="lapse-elev-slider" type="range" min="0" max="5500" step="100" value="2000" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Adiabatic Lapse Rate</span>
-              <span id="lapse-rate-val" class="font-bold text-amber-600 dark:text-amber-400 tabular-nums">3.5°F / 1k ft</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Adiabatic Lapse Rate</span>
+              <span id="lapse-rate-val" class="font-bold text-amber-700 dark:text-amber-300 tabular-nums">3.5°F / 1k ft</span>
             </div>
             <input id="lapse-rate-slider" type="range" min="2.0" max="6.0" step="0.1" value="3.5" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
@@ -592,26 +688,26 @@
       <div id="lapse-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="wu-card rounded-xl p-4 sm:p-5">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Temperature Profile by Elevation (0–8,000 ft)</h3>
+        <div class="wu-card p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Temperature Profile by Elevation (0–8,000 ft)</h3>
           <div class="relative h-72 mt-3">
             <canvas id="lapseProfileChart"></canvas>
           </div>
         </div>
-        <div class="wu-card rounded-xl p-4 sm:p-5">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">8-Resort Vertical Bands vs. Freezing Level</h3>
+        <div class="wu-card p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">8-Resort Vertical Bands vs. Freezing Level</h3>
           <div class="relative h-72 mt-3">
             <canvas id="lapseResortsChart"></canvas>
           </div>
         </div>
       </div>
 
-      <div class="wu-card rounded-xl p-4 sm:p-5">
-        <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-3">Rain-Snow Line Risk Matrix</h3>
+      <div class="wu-card p-4 sm:p-5">
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Rain-Snow Line Risk Matrix</h3>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Rain-snow line risk matrix">
           <table class="w-full text-left text-xs border-collapse min-w-[600px]">
             <thead>
-              <tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
+              <tr class="border-b border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300/70 uppercase tracking-wider text-[10px]">
                 <th class="py-2 pr-3">Resort</th>
                 <th class="py-2 px-3">Base Temp</th>
                 <th class="py-2 px-3">Mid-Mtn Temp</th>
@@ -620,7 +716,7 @@
                 <th class="py-2 pl-3 text-right">Phase Risk</th>
               </tr>
             </thead>
-            <tbody id="lapse-tbody" class="divide-y divide-slate-200/80 dark:divide-slate-800"></tbody>
+            <tbody id="lapse-tbody" class="divide-y divide-slate-900/8 dark:divide-white/8"></tbody>
           </table>
         </div>
       </div>
@@ -628,28 +724,28 @@
 
     <!-- TAB 6: NWAC & WSDOT PASSES -->
     <section id="tab-safety" class="hidden space-y-5">
-      <div class="wu-card rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="wu-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 class="text-lg font-bold text-slate-900 dark:text-white">NWAC Avalanche Forecasts &amp; WSDOT Mountain Passes</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Live treeline danger ratings, active avalanche problems, and WSDOT pass restrictions via backend proxy. Always verify official pages before travel.</p>
+          <h2 class="text-lg font-semibold text-slate-900 dark:text-white">NWAC Avalanche Forecasts &amp; WSDOT Mountain Passes</h2>
+          <p class="text-xs text-slate-600 dark:text-slate-300/75 mt-0.5">Live treeline danger ratings, active avalanche problems, and WSDOT pass restrictions via backend proxy. Always verify official pages before travel.</p>
         </div>
         <div class="flex items-center gap-2 shrink-0 flex-wrap">
-          <a href="https://nwac.us/forecasts/avalanche" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md bg-wu-blue text-white hover:bg-sky-700 transition">
+          <a href="https://nwac.us/forecasts/avalanche" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full bg-sky-600 dark:bg-sky-400 text-white dark:text-slate-950 hover:bg-sky-700 dark:hover:bg-sky-300 transition">
             nwac.us <i data-lucide="external-link" class="w-3 h-3"></i>
           </a>
-          <a href="https://wsdot.com/travel/real-time/mountainpasses/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md bg-amber-500 text-slate-950 hover:bg-amber-400 transition">
+          <a href="https://wsdot.com/travel/real-time/mountainpasses/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full bg-amber-400 text-slate-950 hover:bg-amber-300 transition">
             wsdot.com <i data-lucide="external-link" class="w-3 h-3"></i>
           </a>
         </div>
       </div>
 
-      <div class="wu-subcard rounded-lg p-3 flex flex-wrap items-center gap-2 text-[11px]">
-        <span class="font-bold text-slate-700 dark:text-slate-200 mr-1">Danger Scale:</span>
-        <span class="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/35 font-semibold">1 Low</span>
-        <span class="px-2 py-0.5 rounded bg-yellow-100 dark:bg-yellow-500/20 text-yellow-800 dark:text-yellow-300 border border-yellow-300 dark:border-yellow-500/35 font-semibold">2 Moderate</span>
-        <span class="px-2 py-0.5 rounded bg-orange-100 dark:bg-orange-500/20 text-orange-800 dark:text-orange-300 border border-orange-300 dark:border-orange-500/35 font-semibold">3 Considerable</span>
-        <span class="px-2 py-0.5 rounded bg-red-100 dark:bg-red-500/20 text-red-800 dark:text-red-300 border border-red-300 dark:border-red-500/35 font-semibold">4 High</span>
-        <span class="px-2 py-0.5 rounded bg-slate-900 text-rose-200 border border-rose-500/60 font-semibold">5 Extreme</span>
+      <div class="wu-card px-4 py-3 flex flex-wrap items-center gap-2 text-[11px]">
+        <span class="font-semibold text-slate-800 dark:text-slate-200 mr-1">Danger Scale:</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border border-emerald-500/35 font-semibold">1 Low</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-yellow-500/15 text-yellow-900 dark:text-yellow-200 border border-yellow-500/35 font-semibold">2 Moderate</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-900 dark:text-orange-200 border border-orange-500/35 font-semibold">3 Considerable</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-900 dark:text-red-200 border border-red-500/35 font-semibold">4 High</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-slate-900 text-rose-200 border border-rose-400/50 font-semibold">5 Extreme</span>
       </div>
 
       <div id="safety-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
@@ -657,97 +753,97 @@
 
     <!-- TAB 7: BACKTEST LAB + INTERACTIVE AUTO-TUNER -->
     <section id="tab-backtest" class="hidden space-y-5">
-      <div class="wu-card rounded-xl p-5 space-y-4">
+      <div class="wu-card p-5 space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-wu-blue dark:text-sky-400">
+            <div class="aw-kicker text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
               <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i> Model Calibration &amp; Optimizer
             </div>
-            <h2 class="text-lg font-bold text-slate-900 dark:text-white mt-0.5">Snow-Quality Backtest Lab &amp; Weight Auto-Tuner</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Fine-tune weights directly, run one-click <strong>Auto-Tune Weights</strong> against 8 PNW storm regimes, and apply live across the app.</p>
+            <h2 class="text-lg font-semibold text-slate-900 dark:text-white mt-0.5">Snow-Quality Backtest Lab &amp; Weight Auto-Tuner</h2>
+            <p class="text-xs text-slate-600 dark:text-slate-300/75 mt-0.5">Fine-tune weights directly, run one-click <strong>Auto-Tune Weights</strong> against 8 PNW storm regimes, and apply live across the app.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button type="button" id="bt-autotune-btn" class="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm">
+            <button type="button" id="bt-autotune-btn" class="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm">
               <i data-lucide="wand-2" class="w-3.5 h-3.5"></i> Auto-Tune Weights
             </button>
-            <button type="button" id="bt-apply-btn" class="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-md bg-wu-blue hover:bg-sky-700 text-white transition shadow-sm">
+            <button type="button" id="bt-apply-btn" class="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-full bg-sky-600 dark:bg-sky-400 hover:bg-sky-700 dark:hover:bg-sky-300 text-white dark:text-slate-950 transition shadow-sm">
               <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Apply to Rankings
             </button>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-700/80">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" data-bt-preset="current" class="bt-preset-btn text-[11px] font-semibold px-2.5 py-1.5 rounded-md bg-wu-blue text-white">Live Weights</button>
-            <button type="button" data-bt-preset="powder" class="bt-preset-btn text-[11px] font-semibold px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">Powder Hunter</button>
-            <button type="button" data-bt-preset="safety" class="bt-preset-btn text-[11px] font-semibold px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">Storm Safety</button>
-            <button type="button" data-bt-preset="balanced" class="bt-preset-btn text-[11px] font-semibold px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">Balanced</button>
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-900/10 dark:border-white/10">
+          <div class="aw-segmented flex-wrap">
+            <button type="button" data-bt-preset="current" class="bt-preset-btn aw-seg-btn active">Live Weights</button>
+            <button type="button" data-bt-preset="powder" class="bt-preset-btn aw-seg-btn">Powder Hunter</button>
+            <button type="button" data-bt-preset="safety" class="bt-preset-btn aw-seg-btn">Storm Safety</button>
+            <button type="button" data-bt-preset="balanced" class="bt-preset-btn aw-seg-btn">Balanced</button>
           </div>
           <div class="flex items-center gap-3 text-xs">
-            <span class="text-slate-600 dark:text-slate-300 font-medium">Go Threshold:</span>
+            <span class="text-slate-700 dark:text-slate-200 font-medium">Go Threshold:</span>
             <input id="bt-thresh-slider" type="range" min="40" max="85" step="1" value="62" class="w-32 h-1.5 rounded-lg cursor-pointer" />
-            <span id="bt-thresh-val" class="font-bold text-wu-blue dark:text-sky-400 tabular-nums w-6">62</span>
+            <span id="bt-thresh-val" class="font-bold text-sky-700 dark:text-sky-300 tabular-nums w-6">62</span>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-slate-200 dark:border-slate-700/80">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-slate-900/10 dark:border-white/10">
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Snowfall Weight</span>
-              <span id="bt-w-snow-lbl" class="font-bold text-wu-blue dark:text-sky-400 tabular-nums">40%</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Snowfall Weight</span>
+              <span id="bt-w-snow-lbl" class="font-bold text-sky-700 dark:text-sky-300 tabular-nums">40%</span>
             </div>
             <input id="bt-w-snow" type="range" min="5" max="75" value="40" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Freeze/Rain Weight</span>
-              <span id="bt-w-freeze-lbl" class="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">25%</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Freeze/Rain Weight</span>
+              <span id="bt-w-freeze-lbl" class="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">25%</span>
             </div>
             <input id="bt-w-freeze" type="range" min="5" max="60" value="25" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Wind Weight</span>
-              <span id="bt-w-wind-lbl" class="font-bold text-amber-600 dark:text-amber-400 tabular-nums">20%</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Wind Weight</span>
+              <span id="bt-w-wind-lbl" class="font-bold text-amber-700 dark:text-amber-300 tabular-nums">20%</span>
             </div>
             <input id="bt-w-wind" type="range" min="5" max="60" value="20" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-700 dark:text-slate-300">Temp Quality Weight</span>
-              <span id="bt-w-temp-lbl" class="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">15%</span>
+              <span class="font-medium text-slate-700 dark:text-slate-200">Temp Quality Weight</span>
+              <span id="bt-w-temp-lbl" class="font-bold text-cyan-700 dark:text-cyan-300 tabular-nums">15%</span>
             </div>
             <input id="bt-w-temp" type="range" min="5" max="50" value="15" class="w-full h-1.5 rounded-lg cursor-pointer" />
           </div>
         </div>
-        <div id="bt-tune-status" class="hidden text-xs rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-600/40 text-emerald-800 dark:text-emerald-200 px-3 py-2"></div>
+        <div id="bt-tune-status" class="hidden text-xs rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-900 dark:text-emerald-200 px-3.5 py-2.5"></div>
       </div>
 
       <div id="bt-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="wu-card rounded-xl p-4 sm:p-5">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Scenario Scores vs. Go Threshold</h3>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3">Green = Correct Call (Hit / Hold) · Red = Misclassification</p>
+        <div class="wu-card p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Scenario Scores vs. Go Threshold</h3>
+          <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mb-3">Green = Correct Call (Hit / Hold) · Red = Misclassification</p>
           <div class="relative h-72">
             <canvas id="btScenarioChart"></canvas>
           </div>
         </div>
-        <div class="wu-card rounded-xl p-4 sm:p-5">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">Average Score Separation by PNW Regime</h3>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3">Higher gap separates prime powder days from rain-crust traps</p>
+        <div class="wu-card p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-1">Average Score Separation by PNW Regime</h3>
+          <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mb-3">Higher gap separates prime powder days from rain-crust traps</p>
           <div class="relative h-72">
             <canvas id="btRegimeChart"></canvas>
           </div>
         </div>
       </div>
 
-      <div class="wu-card rounded-xl p-4 sm:p-5">
-        <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-3">Historical Storm-Regime Audit Table</h3>
+      <div class="wu-card p-4 sm:p-5">
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Historical Storm-Regime Audit Table</h3>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Historical storm-regime audit table">
           <table class="w-full text-left text-xs border-collapse min-w-[720px]">
             <thead>
-              <tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
+              <tr class="border-b border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300/70 uppercase tracking-wider text-[10px]">
                 <th class="py-2 pr-3">Scenario &amp; Resort</th>
                 <th class="py-2 px-3">Regime</th>
                 <th class="py-2 px-3">72h Snow</th>
@@ -759,7 +855,7 @@
                 <th class="py-2 pl-3 text-right">Result</th>
               </tr>
             </thead>
-            <tbody id="bt-tbody" class="divide-y divide-slate-200/80 dark:divide-slate-800"></tbody>
+            <tbody id="bt-tbody" class="divide-y divide-slate-900/8 dark:divide-white/8"></tbody>
           </table>
         </div>
       </div>
@@ -768,40 +864,40 @@
     <!-- TAB 8: CUSTOM ALERTS BUILDER -->
     <section id="tab-alerts" class="hidden space-y-5">
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div class="wu-card rounded-xl p-5 lg:col-span-1 space-y-4 self-start">
+        <div class="wu-card p-5 lg:col-span-1 space-y-4 self-start">
           <div>
-            <h2 class="text-base font-bold text-slate-900 dark:text-white">Create Threshold Alert Rule</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Saved in your browser via <code class="text-wu-blue dark:text-sky-300">localStorage</code>.</p>
+            <h2 class="text-base font-semibold text-slate-900 dark:text-white">Create Threshold Alert Rule</h2>
+            <p class="text-xs text-slate-600 dark:text-slate-300/75 mt-0.5">Saved in your browser via <code class="text-sky-700 dark:text-sky-300">localStorage</code>.</p>
           </div>
           <form id="alert-form" class="space-y-3 text-xs">
             <div>
-              <label for="alert-name" class="block font-medium text-slate-700 dark:text-slate-300 mb-1">Rule Name</label>
-              <input id="alert-name" type="text" required placeholder="e.g., Baker Deep Day" class="w-full rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:border-wu-blue" />
+              <label for="alert-name" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">Rule Name</label>
+              <input id="alert-name" type="text" required placeholder="e.g., Baker Deep Day" class="w-full rounded-xl bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400" />
             </div>
             <div>
-              <label for="alert-resort" class="block font-medium text-slate-700 dark:text-slate-300 mb-1">Target Resort</label>
-              <select id="alert-resort" class="w-full rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:border-wu-blue">
+              <label for="alert-resort" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">Target Resort</label>
+              <select id="alert-resort" class="w-full rounded-xl bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400">
                 <option value="all">All 8 Washington Resorts</option>
               </select>
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label for="alert-snow" class="block font-medium text-slate-700 dark:text-slate-300 mb-1">Min 72h Snow (in)</label>
-                <input id="alert-snow" type="number" min="0" max="100" step="1" value="8" class="w-full rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:border-wu-blue" />
+                <label for="alert-snow" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">Min 72h Snow (in)</label>
+                <input id="alert-snow" type="number" min="0" max="100" step="1" value="8" class="w-full rounded-xl bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400" />
               </div>
               <div>
-                <label for="alert-wind" class="block font-medium text-slate-700 dark:text-slate-300 mb-1">Max Wind (mph)</label>
-                <input id="alert-wind" type="number" min="5" max="100" step="1" value="25" class="w-full rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:border-wu-blue" />
+                <label for="alert-wind" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">Max Wind (mph)</label>
+                <input id="alert-wind" type="number" min="5" max="100" step="1" value="25" class="w-full rounded-xl bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400" />
               </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label for="alert-freeze" class="block font-medium text-slate-700 dark:text-slate-300 mb-1">Max Freezing Lvl (ft)</label>
-                <input id="alert-freeze" type="number" min="1000" max="10000" step="100" value="4500" class="w-full rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:border-wu-blue" />
+                <label for="alert-freeze" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">Max Freezing Lvl (ft)</label>
+                <input id="alert-freeze" type="number" min="1000" max="10000" step="100" value="4500" class="w-full rounded-xl bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400" />
               </div>
               <div>
-                <label for="alert-avy" class="block font-medium text-slate-700 dark:text-slate-300 mb-1">Max Avy Danger</label>
-                <select id="alert-avy" class="w-full rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:border-wu-blue">
+                <label for="alert-avy" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">Max Avy Danger</label>
+                <select id="alert-avy" class="w-full rounded-xl bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-900 dark:text-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-400">
                   <option value="1">1 — Low</option>
                   <option value="2">2 — Moderate</option>
                   <option value="3" selected>3 — Considerable</option>
@@ -810,19 +906,19 @@
                 </select>
               </div>
             </div>
-            <button type="submit" class="w-full py-2.5 rounded-md bg-wu-blue hover:bg-sky-700 text-white font-semibold transition flex items-center justify-center gap-1.5">
+            <button type="submit" class="w-full py-2.5 rounded-full bg-sky-600 dark:bg-sky-400 hover:bg-sky-700 dark:hover:bg-sky-300 text-white dark:text-slate-950 font-semibold transition flex items-center justify-center gap-1.5">
               <i data-lucide="plus" class="w-4 h-4"></i> Save Alert Rule
             </button>
           </form>
         </div>
 
-        <div class="wu-card rounded-xl p-5 lg:col-span-2 space-y-4">
+        <div class="wu-card p-5 lg:col-span-2 space-y-4">
           <div class="flex items-center justify-between gap-2">
             <div>
-              <h2 class="text-base font-bold text-slate-900 dark:text-white">Your Saved Alert Rules</h2>
-              <p class="text-xs text-slate-500 dark:text-slate-400">Evaluated live against active weather &amp; avalanche data.</p>
+              <h2 class="text-base font-semibold text-slate-900 dark:text-white">Your Saved Alert Rules</h2>
+              <p class="text-xs text-slate-600 dark:text-slate-300/75">Evaluated live against active weather &amp; avalanche data.</p>
             </div>
-            <button id="restore-default-alerts" type="button" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <button id="restore-default-alerts" type="button" class="text-[11px] font-semibold px-3 py-1.5 rounded-full border border-slate-900/15 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-900/5 dark:hover:bg-white/10 transition">
               Restore Defaults
             </button>
           </div>
@@ -833,9 +929,9 @@
 
   </main>
 
-  <footer class="max-w-7xl mx-auto px-4 sm:px-6 py-6 mt-4 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row justify-between gap-2">
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 py-6 mt-4 border-t border-slate-900/10 dark:border-white/10 text-[11px] text-slate-600 dark:text-slate-300/70 flex flex-col sm:flex-row justify-between gap-2">
     <div>PNW Backcountry Avy &amp; Powder Lab · Imperial Units (°F, in, ft, mph, mi) · Live Open-Meteo, NWAC, WSDOT &amp; NRCS SNOTEL.</div>
-    <div>Backcountry travel carries avalanche risk. Verify <a href="https://nwac.us/forecasts/avalanche" target="_blank" rel="noopener noreferrer" class="text-wu-blue dark:text-sky-400 hover:underline font-medium">nwac.us</a> &amp; <a href="https://wsdot.com/travel/real-time/mountainpasses/" target="_blank" rel="noopener noreferrer" class="text-wu-blue dark:text-sky-400 hover:underline font-medium">wsdot.com</a> before departing.</div>
+    <div>Backcountry travel carries avalanche risk. Verify <a href="https://nwac.us/forecasts/avalanche" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-300 hover:underline font-medium">nwac.us</a> &amp; <a href="https://wsdot.com/travel/real-time/mountainpasses/" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-300 hover:underline font-medium">wsdot.com</a> before departing.</div>
   </footer>
 
   <script src="/app.js" defer></script>

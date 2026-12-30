@@ -18,14 +18,14 @@ A full-stack Washington ski forecast and powder window finder powered by a zero-
 ## Features
 
 - **Base / Mid-Mountain / Summit Snow-Type Classifier** — Fetches elevation-specific hourly and 7-day forecasts for all 24 resort elevation points (base, mid, summit) and classifies expected snow conditions (*Blower Powder*, *Dry Powder*, *Cascade Concrete*, *Wind-Affected Powder*, *Wind-Scoured / Slab*, *Wet / Slushy*, *Rain-on-Snow*, *Dust on Crust*, *Refrozen Crust*, *Soft / Spring Snow*, *Cold Chalk / Packed*, *Packed Powder / Firm*) alongside estimated snow-to-liquid ratio (SLR).
-- **72-Hour Snow Evolution Timeline** (`snowTimeline72h`) — Simulates 12 consecutive 6-hour blocks across Summit, Mid-Mountain, and Base with snowpack surface memory (cumulative fresh-snow buffer, melt-freeze crusts, *Preserved Powder*, and wind-packing). Highlights the best skiable surface window, key transitions, an interactive block inspector on Overview, and a `6-Hr Snow Evolution` / `12-Hr Summary` toggle on the 72-Hr Deep Dive tab.
+- **72-Hour Snow Evolution Timeline & Conditions Sheet** (`snowTimeline72h`) — Simulates 12 consecutive 6-hour blocks across Summit, Mid-Mountain, and Base with snowpack surface memory (cumulative fresh-snow buffer, melt-freeze crusts, *Preserved Powder*, and wind-packing). Displays an Apple Weather–style atmospheric frosted-glass UI with a horizontal 72-hour hourly strip (with predicted snow condition per hour), bento widgets (Powder Score bar, Wind dial, Feels Like, Freezing Level, NWAC danger), 7-day forecast rows with proportional temperature range bars, and an interactive **72-Hr Forecast Conditions sheet** with circular day pills, aligned snow-condition prediction strip, smooth chart (`Actual`, `Feels Like`, `Snowfall`, `Wind`, `Freezing Lvl`), hover snow-condition tooltips, and `6-Hr Snow Evolution` / `12-Hr Summary` toggle.
 - **Live Backend Caching Proxy** (`src/server.js`) — In-memory TTL caching with in-flight deduplication and graceful stale/snapshot fallbacks:
   - Open-Meteo (10 min TTL)
   - NWAC / Avalanche.org (15 min TTL)
   - WSDOT Mountain Pass Reports (5 min TTL)
   - NRCS AWDB SNOTEL daily + hourly telemetry (30 min TTL)
-- **8 Interactive Views** — Overview & Rankings, 72-Hr Forecast deep dive (with 6-hr evolution & 12-hr summary Base/Mid/Summit snow types), live SNOTEL Trends, Elevation & Depth estimator, Lapse & Freezing modeler, NWAC & WSDOT Passes (treeline danger + active avalanche problems + road restrictions), Backtest Lab with weight auto-tuner, and `localStorage`-backed Alert Rules.
-- **Light / Dark Mode** and Imperial units (°F, in, ft, mph, mi).
+- **8 Interactive Views** — Overview & Rankings, 72-Hr Forecast deep dive (Apple Weather Conditions sheet + 6-hr evolution & 12-hr summary), live SNOTEL Trends, Elevation & Depth estimator, Lapse & Freezing modeler, NWAC & WSDOT Passes (treeline danger + active avalanche problems + road restrictions), Backtest Lab with weight auto-tuner, and `localStorage`-backed Alert Rules.
+- **Dark / Light Alpine Sky Modes** (defaults to dark frosted glass) and Imperial units (°F, in, ft, mph, mi).
 
 ## Architecture
 
