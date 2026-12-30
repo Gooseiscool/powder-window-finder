@@ -1,7 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifySnowCondition, normalizeFreezeFeet } from '../src/snowClassifier.js';
+import { classifySnowCondition, normalizeFreezeFeet, simulateSnowConditions72h } from '../src/snowClassifier.js';
 import { normalizePassName } from '../src/feeds/wsdot.js';
+
+function makeTimes72() {
+  const days = ['Wed', 'Thu', 'Fri', 'Sat'];
+  const times = [];
+  for (let i = 0; i < 72; i++) {
+    const d = days[Math.floor((6 + i) / 24) % days.length];
+    const h24 = (6 + i) % 24;
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    times.push(`${d} ${h12}${h24 >= 12 ? 'p' : 'a'}`);
+  }
+  return times;
+}
+
+function makeBandSeries(blockSpecs) {
+  const times = makeTimes72();
+  const snowIn = [];
+  const rainIn = [];
+  const tempF = [];
+  const windMph = [];
+  const gustMph = [];
+  const humidityPct = [];
+  const freezeFt = [];
+
+  for (let b = 0; b < 12; b++) {
+    const spec = blockSpecs[b] || blockSpecs[blockSpecs.length - 1];
+    for (let h = 0; h < 6; h++) {
+      snowIn.push((spec.snowIn ?? 0) / 6);
+      rainIn.push((spec.rainIn ?? 0) / 6);
+      tempF.push(spec.tempF ?? 24);
+      windMph.push(spec.windMph ?? 8);
+      gustMph.push(spec.gustMph ?? (spec.windMph ?? 8) + 5);
+      humidityPct.push(spec.humidityPct ?? 80);
+      freezeFt.push(spec.freezeFt ?? 3000);
+    }
+  }
+  return { times, snowIn, rainIn, tempF, windMph, gustMph, humidityPct, freezeFt };
+}
 
 test('normalizeFreezeFeet avoids double-converting feet', () => {
   assert.equal(normalizeFreezeFeet(4330.7, 'ft'), 4331);
@@ -79,4 +116,45 @@ test('classifySnowCondition classifies Dust on Crust, Refrozen Crust, and Packed
     elevFt: 5200, tempF: 26, maxTempF: 28, snowIn: 0.1, rainIn: 0, windMph: 8, gustMph: 12, freezeFt: 3200, priorMaxTempF: 29, windowHours: 24
   });
   assert.equal(packed.type, 'Packed Powder / Firm');
+});
+
+test('simulateSnowConditions72h tracks rain -> refrozen crust -> dust on crust', () => {
+  const resort = { baseFt: 4000, midFt: 5000, summitFt: 6000 };
+  const series = makeBandSeries([
+    { rainIn: 0.4, snowIn: 0, tempF: 37, windMph: 8, gustMph: 14, freezeFt: 6800 },
+    { rainIn: 0, snowIn: 0, tempF: 24, windMph: 6, gustMph: 10, freezeFt: 2500 },
+    { rainIn: 0, snowIn: 0.5, tempF: 24, windMph: 6, gustMph: 10, freezeFt: 2500 },
+    { rainIn: 0, snowIn: 0, tempF: 24, windMph: 6, gustMph: 10, freezeFt: 2500 }
+  ]);
+
+  const tl = simulateSnowConditions72h(resort, { base: series, mid: series, summit: series });
+  assert.equal(tl.blocks.length, 12);
+  assert.ok(tl.bestWindow);
+  assert.ok(Array.isArray(tl.keyTransitions));
+  assert.equal(tl.blocks[0].bands.mid.type, 'Rain-on-Snow');
+  assert.equal(tl.blocks[1].bands.mid.type, 'Refrozen Crust');
+  assert.ok(tl.blocks[1].bands.mid.transitionNote);
+  assert.equal(tl.blocks[2].bands.mid.type, 'Dust on Crust');
+});
+
+test('simulateSnowConditions72h preserves powder and tracks wind-packing', () => {
+  const resort = { baseFt: 4000, midFt: 5000, summitFt: 6000 };
+  const preservedSeries = makeBandSeries([
+    { snowIn: 5.0, tempF: 24, windMph: 6, gustMph: 10, freezeFt: 2200 },
+    { snowIn: 0, tempF: 24, windMph: 6, gustMph: 10, freezeFt: 2200 }
+  ]);
+  const tlPow = simulateSnowConditions72h(resort, { base: preservedSeries, mid: preservedSeries, summit: preservedSeries });
+  assert.equal(tlPow.blocks[0].bands.mid.type, 'Dry Powder');
+  assert.equal(tlPow.blocks[1].bands.mid.type, 'Preserved Powder');
+  assert.equal(tlPow.blocks[1].bands.mid.category, 'fresh');
+  assert.ok(tlPow.bestWindow);
+
+  const windSeries = makeBandSeries([
+    { snowIn: 3.0, tempF: 22, windMph: 8, gustMph: 14, freezeFt: 2400 },
+    { snowIn: 0, tempF: 22, windMph: 24, gustMph: 45, freezeFt: 2400 },
+    { snowIn: 0, tempF: 22, windMph: 10, gustMph: 16, freezeFt: 2400 }
+  ]);
+  const tlWind = simulateSnowConditions72h(resort, { base: windSeries, mid: windSeries, summit: windSeries });
+  assert.equal(tlWind.blocks[1].bands.mid.type, 'Wind-Scoured / Slab');
+  assert.equal(tlWind.blocks[2].bands.mid.type, 'Wind-Packed / Scoured');
 });

@@ -42,6 +42,14 @@ test('HTTP server serves static assets, /health, and live /api/dashboard', async
     assert.ok(r.elevationBands?.base?.snowType?.type);
     assert.ok(r.elevationBands?.mid?.snowType?.type);
     assert.ok(r.elevationBands?.summit?.snowType?.type);
+    assert.equal(r.snowTimeline72h?.blocks?.length, 12);
+    assert.ok(r.snowTimeline72h?.bestWindow);
+    assert.ok(Array.isArray(r.snowTimeline72h?.keyTransitions));
+    for (const blk of r.snowTimeline72h.blocks) {
+      assert.ok(blk.bands?.base?.type);
+      assert.ok(blk.bands?.mid?.type);
+      assert.ok(blk.bands?.summit?.type);
+    }
     assert.ok(
       r.metrics.avgFreezeFt >= 0 && r.metrics.avgFreezeFt < 12000,
       `Expected realistic freezing level for ${r.name}, got ${r.metrics.avgFreezeFt} ft`

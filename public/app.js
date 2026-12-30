@@ -151,6 +151,10 @@
     packed: {
       badge: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-700/50 dark:text-slate-200 dark:border-slate-600',
       card: 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40'
+    },
+    fresh: {
+      badge: 'bg-teal-100 text-teal-900 border-teal-300 dark:bg-teal-500/20 dark:text-teal-200 dark:border-teal-400/40',
+      card: 'border-teal-200 dark:border-teal-500/35 bg-teal-50/50 dark:bg-teal-950/20'
     }
   };
 
@@ -182,6 +186,9 @@
     snotelData: {},
     elevationBands: {},
     windows12h: {},
+    snowTimeline72h: {},
+    selectedTimelineBlock: {},
+    deepdiveTableMode: '6h',
     tripDaysByResort: {},
     alerts: [],
     confirmDeleteId: null,
@@ -362,6 +369,52 @@
       };
       state.windows12h[r.id] = [];
       state.tripDaysByResort[r.id] = [];
+
+      // Client-side offline fallback timeline (12 x 6h blocks)
+      const blocks = [];
+      let bestWin = null;
+      let freshB = { summit: 0, mid: 0, base: 0 };
+      for (let b = 0; b < 12; b++) {
+        const i0 = b * 6, i1 = Math.min(72, i0 + 6);
+        const startLbl = f.times[i0] || `H${i0}`;
+        const endLbl = f.times[i1] || `H${i1}`;
+        const bands = {};
+        for (const [key, label, elevFt, tOff, wMult, sMult] of [
+          ['summit', 'Summit', r.summitFt, -((r.summitFt - r.midFt) / 1000) * 3.5, 1.28, 1.18],
+          ['mid', 'Mid-Mountain', r.midFt, 0, 1.0, 1.0],
+          ['base', 'Base', r.baseFt, ((r.midFt - r.baseFt) / 1000) * 3.5, 0.78, 0.85]
+        ]) {
+          const s6 = Number((f.snowIn.slice(i0, i1).reduce((a, v) => a + v, 0) * sMult).toFixed(1));
+          const t6 = Number((f.tempF.slice(i0, i1).reduce((a, v) => a + v, 0) / Math.max(1, i1 - i0) + tOff).toFixed(1));
+          const w6 = Number(((f.windMph.slice(i0, i1).reduce((a, v) => a + v, 0) / Math.max(1, i1 - i0)) * wMult).toFixed(1));
+          const fr6 = Math.round(f.freezeFt.slice(i0, i1).reduce((a, v) => a + v, 0) / Math.max(1, i1 - i0));
+          freshB[key] = Number(((freshB[key] * (t6 <= 28.5 ? 0.9 : 0.7)) + (t6 < 32 ? s6 : 0)).toFixed(1));
+          const st = classifyFallbackClient(elevFt, t6, s6, w6, fr6);
+          const qScore = st.category === 'blower' ? 94 : st.category === 'dry' ? 88 : st.category === 'heavy' ? 66 : st.category === 'wind' ? 50 : st.category === 'rain' ? 14 : st.category === 'wet' ? 36 : 60;
+          bands[key] = {
+            ...st,
+            qualityScore: qScore,
+            transitionNote: null,
+            metrics: { elevFt, tempF: t6, snowIn: s6, cumulativeFreshIn: freshB[key], rainIn: 0, windMph: w6, gustMph: Number((w6 * 1.4).toFixed(1)), freezeFt: fr6 }
+          };
+          if (!bestWin || qScore > bestWin.qualityScore) {
+            bestWin = { blockIndex: b, rangeLabel: `${startLbl} – ${endLbl}`, bandKey: key, bandLabel: label, type: st.type, category: st.category, qualityScore: qScore, cumulativeFreshIn: freshB[key], tempF: t6, windMph: w6 };
+          }
+        }
+        const mS = startLbl.match(/^([A-Za-z]{3})\s+(\d{1,2}[ap])$/);
+        const mE = endLbl.match(/^([A-Za-z]{3})\s+(\d{1,2}[ap])$/);
+        const hrMatch = startLbl.match(/(\d{1,2})([ap])$/);
+        const hr24 = hrMatch ? ((Number(hrMatch[1]) % 12) + (hrMatch[2] === 'p' ? 12 : 0)) : 9;
+        blocks.push({
+          index: b, startHour: i0, endHour: i1,
+          dayLabel: mS ? mS[1] : '',
+          shortTime: `${mS ? mS[2] : startLbl}–${mE ? mE[2] : endLbl}`,
+          rangeLabel: `${startLbl} – ${mE ? mE[2] : endLbl}`,
+          isDaylight: hr24 >= 6 && hr24 <= 16,
+          bands
+        });
+      }
+      state.snowTimeline72h[r.id] = { blocks, bestWindow: bestWin, keyTransitions: [] };
     });
   }
 
@@ -407,6 +460,7 @@
       state.snotelData[r.id] = r.snotel;
       state.elevationBands[r.id] = r.elevationBands;
       state.windows12h[r.id] = r.windows12h || [];
+      if (r.snowTimeline72h) state.snowTimeline72h[r.id] = r.snowTimeline72h;
       state.tripDaysByResort[r.id] = r.tripDays || [];
     });
 
@@ -644,6 +698,154 @@
         </div>
       `;
     }).join('');
+  }
+
+  function renderHeroSnowTimeline(active) {
+    const titleEl = document.getElementById('hero-timeline-title');
+    const pillEl = document.getElementById('hero-best-surface-pill');
+    const gridEl = document.getElementById('hero-snow-timeline');
+    const detailEl = document.getElementById('hero-timeline-detail');
+    const transEl = document.getElementById('hero-timeline-transitions');
+    if (!titleEl || !pillEl || !gridEl || !detailEl || !transEl) return;
+
+    const tl = state.snowTimeline72h[active.resort.id];
+    const blocks = tl?.blocks || [];
+    titleEl.textContent = `72-Hour Snow Conditions Forecast — ${active.resort.name}`;
+
+    if (blocks.length === 0) {
+      pillEl.innerHTML = '';
+      gridEl.innerHTML = '<div class="text-xs text-slate-500 dark:text-slate-400 py-3">72-hour snow evolution timeline unavailable.</div>';
+      detailEl.innerHTML = '';
+      transEl.innerHTML = '';
+      return;
+    }
+
+    if (tl.bestWindow) {
+      const bw = tl.bestWindow;
+      const bwSty = snowStyle(bw.category);
+      pillEl.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-semibold ${bwSty.badge}">
+        <span class="uppercase tracking-wider text-[9px] opacity-80">Best Window:</span>
+        <span>${escapeHtml(bw.type)}</span>
+        <span class="opacity-70">·</span>
+        <span>${escapeHtml(bw.bandLabel)}</span>
+        <span class="opacity-70">·</span>
+        <span>${escapeHtml(bw.rangeLabel)}</span>
+        <span class="tabular-nums opacity-80">(${bw.cumulativeFreshIn}" fresh · Q${bw.qualityScore})</span>
+      </span>`;
+    } else {
+      pillEl.innerHTML = '';
+    }
+
+    const rawSel = state.selectedTimelineBlock[active.resort.id];
+    const fallbackIdx = Number.isInteger(tl.bestWindow?.blockIndex) ? tl.bestWindow.blockIndex : 0;
+    const selectedIdx = Math.max(0, Math.min(blocks.length - 1, Number.isInteger(rawSel) ? rawSel : fallbackIdx));
+    const colsStyle = `grid-template-columns: 88px repeat(${blocks.length}, minmax(62px, 1fr));`;
+
+    const headerCells = blocks.map((blk, idx) => {
+      const isSel = idx === selectedIdx;
+      const showDay = idx === 0 || blk.dayLabel !== blocks[idx - 1].dayLabel;
+      const dayBadge = blk.isDaylight
+        ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400" title="Daylight skiing window"></span>'
+        : '<span class="inline-block w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-indigo-400/70" title="Overnight window"></span>';
+      return `<button type="button" data-timeline-block="${idx}" aria-pressed="${isSel}" class="px-1 py-1 text-center rounded-t transition ${isSel ? 'bg-blue-100/80 dark:bg-sky-500/20 text-wu-blue dark:text-sky-300 font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800/70'}">
+        <div class="text-[9px] font-bold uppercase tracking-wider leading-tight flex items-center justify-center gap-1">${showDay ? escapeHtml(blk.dayLabel) : '&nbsp;'} ${dayBadge}</div>
+        <div class="text-[10px] tabular-nums leading-tight mt-0.5">${escapeHtml(blk.shortTime)}</div>
+      </button>`;
+    }).join('');
+
+    const bandRows = [
+      ['summit', 'Summit', active.resort.summitFt],
+      ['mid', 'Mid-Mtn', active.resort.midFt],
+      ['base', 'Base', active.resort.baseFt]
+    ].map(([key, label, elevFt]) => {
+      const cells = blocks.map((blk, idx) => {
+        const band = blk.bands?.[key];
+        if (!band) return '<div></div>';
+        const m = band.metrics || {};
+        const sty = snowStyle(band.category);
+        const isSel = idx === selectedIdx;
+        const snowTxt = m.snowIn > 0 ? `+${m.snowIn}"` : (m.cumulativeFreshIn >= 0.5 ? `${m.cumulativeFreshIn}"f` : '—');
+        const noteDot = band.transitionNote ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-current opacity-60 shrink-0" aria-hidden="true"></span>' : '';
+        const tooltip = `${label} · ${blk.rangeLabel}: ${band.type} (Q${band.qualityScore}) | New ${m.snowIn ?? 0}", Fresh ${m.cumulativeFreshIn ?? 0}", ${m.tempF ?? '—'}°F, Wind ${m.windMph ?? '—'}/${m.gustMph ?? '—'} mph${band.transitionNote ? ` · ${band.transitionNote}` : ''}`;
+        return `<button type="button" data-timeline-block="${idx}" aria-pressed="${isSel}" title="${escapeHtml(tooltip)}" class="rounded border px-1 py-1.5 text-center transition flex flex-col items-center justify-center gap-0.5 min-h-[46px] ${sty.card} ${isSel ? 'ring-2 ring-[#0068ad] dark:ring-sky-400 shadow-sm relative z-10' : 'opacity-95 hover:opacity-100 hover:brightness-95 dark:hover:brightness-110'}">
+          <span class="text-[9px] font-bold leading-tight text-slate-900 dark:text-white flex items-center justify-center gap-0.5 max-w-full"><span class="truncate">${escapeHtml(band.shortLabel || band.type)}</span>${noteDot}</span>
+          <span class="text-[9px] tabular-nums text-slate-600 dark:text-slate-300 leading-none">${escapeHtml(snowTxt)} · ${Math.round(m.tempF ?? 0)}°</span>
+        </button>`;
+      }).join('');
+      return `
+        <div class="flex flex-col justify-center pr-2">
+          <div class="text-[11px] font-bold text-slate-800 dark:text-slate-100 leading-tight">${label}</div>
+          <div class="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">${elevFt.toLocaleString()} ft</div>
+        </div>
+        ${cells}
+      `;
+    }).join('');
+
+    gridEl.innerHTML = `<div class="grid gap-1 items-stretch" style="${colsStyle}">
+      <div class="flex items-end pb-1 pr-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Band</div>
+      ${headerCells}
+      ${bandRows}
+    </div>`;
+
+    const selBlock = blocks[selectedIdx];
+    detailEl.innerHTML = [
+      ['summit', 'Summit', active.resort.summitFt],
+      ['mid', 'Mid-Mountain', active.resort.midFt],
+      ['base', 'Base', active.resort.baseFt]
+    ].map(([key, label]) => {
+      const band = selBlock.bands?.[key];
+      if (!band) return '';
+      const m = band.metrics || {};
+      const sty = snowStyle(band.category);
+      const slrTag = band.slr
+        ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 tabular-nums">SLR ${escapeHtml(band.slr)}</span>`
+        : '';
+      const todTag = selBlock.isDaylight
+        ? '<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-100/80 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200">Daylight</span>'
+        : '<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700/60 text-slate-700 dark:text-slate-300">Overnight</span>';
+      const noteHtml = band.transitionNote
+        ? `<div class="text-[10px] font-semibold text-slate-800 dark:text-slate-100 bg-white/65 dark:bg-slate-900/45 border border-slate-200/80 dark:border-slate-700/70 rounded px-2 py-1">↳ ${escapeHtml(band.transitionNote)}</div>`
+        : '';
+      return `<div class="rounded-lg border p-3 space-y-2 ${sty.card}">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">${label} · ${(m.elevFt ?? 0).toLocaleString()} ft</span>
+              ${todTag}
+            </div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">${escapeHtml(selBlock.rangeLabel)}</div>
+            <div class="mt-1.5 flex items-center gap-1.5 flex-wrap">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded border ${sty.badge}">${escapeHtml(band.type)}</span>
+              ${slrTag}
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-lg font-bold tabular-nums leading-none ${scoreColor(band.qualityScore).text}">Q${band.qualityScore}</div>
+            <div class="text-[9px] font-semibold uppercase text-slate-500 mt-0.5">quality</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5 text-[10px]">
+          <div><span class="text-slate-500 dark:text-slate-400 block">New / Fresh</span><span class="font-bold tabular-nums text-slate-900 dark:text-white">${m.snowIn ?? 0}" / ${m.cumulativeFreshIn ?? 0}"</span></div>
+          <div><span class="text-slate-500 dark:text-slate-400 block">Temp</span><span class="font-bold tabular-nums text-slate-900 dark:text-white">${m.tempF ?? '—'}°F</span></div>
+          <div><span class="text-slate-500 dark:text-slate-400 block">Wind / Gust</span><span class="font-bold tabular-nums text-slate-900 dark:text-white">${m.windMph ?? '—'}/${m.gustMph ?? '—'}</span></div>
+          <div><span class="text-slate-500 dark:text-slate-400 block">Freeze Lvl</span><span class="font-bold tabular-nums text-slate-900 dark:text-white">${(m.freezeFt ?? 0).toLocaleString()} ft</span></div>
+        </div>
+        <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">${escapeHtml(band.summary)}</p>
+        ${noteHtml}
+      </div>`;
+    }).join('');
+
+    const transitions = Array.isArray(tl.keyTransitions) ? tl.keyTransitions.slice(0, 3) : [];
+    transEl.innerHTML = transitions.length > 0
+      ? transitions.map(t => `<span class="inline-flex items-center gap-1 text-[10px] font-medium px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"><span class="text-wu-blue dark:text-sky-400 font-bold">•</span>${escapeHtml(t)}</span>`).join('')
+      : '';
+
+    gridEl.querySelectorAll('[data-timeline-block]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.selectedTimelineBlock[active.resort.id] = Number(btn.getAttribute('data-timeline-block'));
+        renderHeroSnowTimeline(active);
+      });
+    });
   }
 
   function renderTickerAndQuickSelect(sorted) {
@@ -909,6 +1111,7 @@
         : 'band-window-btn px-2.5 py-1 rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
     });
     document.getElementById('hero-elevation-bands').innerHTML = renderBandCardsHtml(active.resort.id, state.bandWindow);
+    renderHeroSnowTimeline(active);
 
     document.getElementById('hero-strip-title').textContent = `72-Hour Combined Weather Strip — ${active.resort.name}`;
     const af = state.forecasts[active.resort.id];
@@ -1147,37 +1350,109 @@
       }
     });
 
-    const wins = state.windows12h[r.id] || [];
-    const rows = [];
-    for (let i = 0; i < Math.min(72, f.times.length); i += 12) {
-      const s12 = f.snowIn.slice(i, i + 12).reduce((a, b) => a + b, 0);
-      const t12 = f.tempF.slice(i, i + 12), w12 = f.windMph.slice(i, i + 12), fr12 = f.freezeFt.slice(i, i + 12);
-      const avgT = (t12.reduce((a, b) => a + b, 0) / t12.length).toFixed(1);
-      const avgW = (w12.reduce((a, b) => a + b, 0) / w12.length).toFixed(1);
-      const maxW = Math.max(...w12).toFixed(1);
-      const avgFr = Math.round(fr12.reduce((a, b) => a + b, 0) / fr12.length);
-      const ws = Math.round(Math.min(100, 12 + (s12 / 5.5) * 88) * nw.snow + scoreFreezeRisk(r, fr12) * nw.freeze + scoreWind(w12) * nw.wind + scoreTemp(t12) * nw.temp);
-      const winObj = wins.find(x => x.startIdx === i);
-      const pill = (st) => {
-        if (!st) return '';
-        const sty = snowStyle(st.category);
-        return `<span class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${sty.badge}">${escapeHtml(st.shortLabel || st.type)}</span>`;
-      };
-      const typesHtml = winObj?.snowTypes
-        ? `<div class="flex items-center gap-1 flex-wrap">${pill(winObj.snowTypes.base)}<span class="text-slate-400">/</span>${pill(winObj.snowTypes.mid)}<span class="text-slate-400">/</span>${pill(winObj.snowTypes.summit)}</div>`
-        : `<span class="text-slate-500">—</span>`;
+    const is6h = state.deepdiveTableMode !== '12h';
+    document.querySelectorAll('.dd-mode-btn').forEach(btn => {
+      const on = btn.getAttribute('data-dd-mode') === (is6h ? '6h' : '12h');
+      btn.className = on
+        ? 'dd-mode-btn px-2.5 py-1 rounded bg-white dark:bg-sky-500/25 text-wu-blue dark:text-sky-300 font-semibold shadow-sm'
+        : 'dd-mode-btn px-2.5 py-1 rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+    });
 
-      rows.push(`<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-        <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(f.times[i])} – ${escapeHtml(f.times[Math.min(71, i + 11)])}</td>
-        <td class="py-2.5 px-3 text-wu-blue dark:text-sky-400 font-bold tabular-nums">${s12.toFixed(1)} in</td>
-        <td class="py-2.5 px-3 tabular-nums">${avgT}°F</td>
-        <td class="py-2.5 px-3 tabular-nums">${avgW} / ${maxW} mph</td>
-        <td class="py-2.5 px-3 tabular-nums">${avgFr.toLocaleString()} ft</td>
-        <td class="py-2.5 px-3">${typesHtml}</td>
-        <td class="py-2.5 pl-3 text-right font-bold tabular-nums ${scoreColor(ws).text}">${ws}</td>
-      </tr>`);
+    const titleEl = document.getElementById('dd-windows-title');
+    const subEl = document.getElementById('dd-windows-subtitle');
+    const theadEl = document.getElementById('dd-windows-thead');
+    const tbodyEl = document.getElementById('dd-windows-tbody');
+
+    const pill = (st) => {
+      if (!st) return '';
+      const sty = snowStyle(st.category);
+      const note = st.transitionNote ? ` title="${escapeHtml(st.transitionNote)}"` : '';
+      const dot = st.transitionNote ? '<span class="ml-0.5 opacity-60">•</span>' : '';
+      return `<span class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${sty.badge}"${note}>${escapeHtml(st.shortLabel || st.type)}${dot}</span>`;
+    };
+
+    if (is6h) {
+      if (titleEl) titleEl.textContent = '72-Hour Snow Evolution (6-Hour Blocks)';
+      if (subEl) subEl.textContent = 'Tracks fresh snow buffer, wind-packing, and melt-freeze crusts across Base, Mid-Mountain & Summit.';
+      if (theadEl) {
+        theadEl.innerHTML = `<tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
+          <th class="py-2 pr-3">Window</th>
+          <th class="py-2 px-3">New / Fresh</th>
+          <th class="py-2 px-3">Temp</th>
+          <th class="py-2 px-3">Wind / Gust</th>
+          <th class="py-2 px-3">Freezing Lvl</th>
+          <th class="py-2 px-3">Snow Type (Base / Mid / Summit)</th>
+          <th class="py-2 pl-3 text-right">Score</th>
+        </tr>`;
+      }
+      const blocks = state.snowTimeline72h[r.id]?.blocks || [];
+      tbodyEl.innerHTML = blocks.map(blk => {
+        const baseB = blk.bands?.base;
+        const midB = blk.bands?.mid;
+        const sumB = blk.bands?.summit;
+        const m = midB?.metrics || {};
+        const note = midB?.transitionNote || sumB?.transitionNote || baseB?.transitionNote || null;
+        const todBadge = blk.isDaylight
+          ? '<span class="ml-1.5 text-[9px] font-semibold px-1 py-0.5 rounded bg-amber-100/80 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200">Day</span>'
+          : '<span class="ml-1.5 text-[9px] font-semibold px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300">Night</span>';
+        const typesHtml = (baseB || midB || sumB)
+          ? `<div class="space-y-0.5">
+              <div class="flex items-center gap-1 flex-wrap">${pill(baseB)}<span class="text-slate-400">/</span>${pill(midB)}<span class="text-slate-400">/</span>${pill(sumB)}</div>
+              ${note ? `<div class="text-[10px] text-slate-500 dark:text-slate-400">↳ ${escapeHtml(note)}</div>` : ''}
+            </div>`
+          : '<span class="text-slate-500">—</span>';
+        const q = midB?.qualityScore ?? 0;
+        return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+          <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(blk.rangeLabel)}${todBadge}</td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap"><span class="text-wu-blue dark:text-sky-400 font-bold">${m.snowIn ?? 0}"</span> <span class="text-slate-500 dark:text-slate-400">/ ${m.cumulativeFreshIn ?? 0}" fresh</span></td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${m.tempF ?? '—'}°F</td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${m.windMph ?? '—'} / ${m.gustMph ?? '—'} mph</td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${(m.freezeFt ?? 0).toLocaleString()} ft</td>
+          <td class="py-2.5 px-3">${typesHtml}</td>
+          <td class="py-2.5 pl-3 text-right font-bold tabular-nums ${scoreColor(q).text}">${q}</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="7" class="py-4 text-center text-slate-500">No 6-hour timeline data available.</td></tr>';
+    } else {
+      if (titleEl) titleEl.textContent = '12-Hour Summary Windows';
+      if (subEl) subEl.textContent = 'Aggregated 12-hour forecast slices with Base, Mid-Mountain & Summit snow-type classifications.';
+      if (theadEl) {
+        theadEl.innerHTML = `<tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
+          <th class="py-2 pr-3">Window</th>
+          <th class="py-2 px-3">Snow (12h)</th>
+          <th class="py-2 px-3">Avg Temp</th>
+          <th class="py-2 px-3">Wind Avg / Max</th>
+          <th class="py-2 px-3">Freezing Lvl</th>
+          <th class="py-2 px-3">Snow Type (Base / Mid / Summit)</th>
+          <th class="py-2 pl-3 text-right">Score</th>
+        </tr>`;
+      }
+      const wins = state.windows12h[r.id] || [];
+      const rows = [];
+      for (let i = 0; i < Math.min(72, f.times.length); i += 12) {
+        const s12 = f.snowIn.slice(i, i + 12).reduce((a, b) => a + b, 0);
+        const t12 = f.tempF.slice(i, i + 12), w12 = f.windMph.slice(i, i + 12), fr12 = f.freezeFt.slice(i, i + 12);
+        const avgT = (t12.reduce((a, b) => a + b, 0) / t12.length).toFixed(1);
+        const avgW = (w12.reduce((a, b) => a + b, 0) / w12.length).toFixed(1);
+        const maxW = Math.max(...w12).toFixed(1);
+        const avgFr = Math.round(fr12.reduce((a, b) => a + b, 0) / fr12.length);
+        const ws = Math.round(Math.min(100, 12 + (s12 / 5.5) * 88) * nw.snow + scoreFreezeRisk(r, fr12) * nw.freeze + scoreWind(w12) * nw.wind + scoreTemp(t12) * nw.temp);
+        const winObj = wins.find(x => x.startIdx === i);
+        const typesHtml = winObj?.snowTypes
+          ? `<div class="flex items-center gap-1 flex-wrap">${pill(winObj.snowTypes.base)}<span class="text-slate-400">/</span>${pill(winObj.snowTypes.mid)}<span class="text-slate-400">/</span>${pill(winObj.snowTypes.summit)}</div>`
+          : `<span class="text-slate-500">—</span>`;
+
+        rows.push(`<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+          <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(f.times[i])} – ${escapeHtml(f.times[Math.min(71, i + 11)])}</td>
+          <td class="py-2.5 px-3 text-wu-blue dark:text-sky-400 font-bold tabular-nums">${s12.toFixed(1)} in</td>
+          <td class="py-2.5 px-3 tabular-nums">${avgT}°F</td>
+          <td class="py-2.5 px-3 tabular-nums">${avgW} / ${maxW} mph</td>
+          <td class="py-2.5 px-3 tabular-nums">${avgFr.toLocaleString()} ft</td>
+          <td class="py-2.5 px-3">${typesHtml}</td>
+          <td class="py-2.5 pl-3 text-right font-bold tabular-nums ${scoreColor(ws).text}">${ws}</td>
+        </tr>`);
+      }
+      tbodyEl.innerHTML = rows.join('');
     }
-    document.getElementById('dd-windows-tbody').innerHTML = rows.join('');
   }
 
   function renderSnotel() {
@@ -1687,6 +1962,13 @@
       b.addEventListener('click', () => {
         state.bandWindow = b.getAttribute('data-band-window');
         renderAll();
+      });
+    });
+
+    document.querySelectorAll('.dd-mode-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        state.deepdiveTableMode = b.getAttribute('data-dd-mode');
+        renderDeepDive(getSortedMetrics());
       });
     });
 

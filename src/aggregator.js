@@ -97,7 +97,7 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
     const w = weatherById[resort.id];
     const bands = w?.bands || buildSnapshotBands(resort);
     const daily = w?.daily || null;
-    const { elevationBands, windows12h, tripDays } = classifyElevationBands(resort, bands, daily);
+    const { elevationBands, windows12h, tripDays, snowTimeline72h } = classifyElevationBands(resort, bands, daily);
 
     const mid = bands.mid;
     const totalSnow72 = Number(mid.snowIn.reduce((a, b) => a + b, 0).toFixed(1));
@@ -173,6 +173,7 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
       },
       elevationBands,
       windows12h,
+      snowTimeline72h,
       tripDays,
       metrics: {
         totalSnow72,

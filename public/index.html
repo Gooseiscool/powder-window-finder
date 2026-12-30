@@ -204,6 +204,24 @@
           <div id="hero-elevation-bands" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
         </div>
 
+        <!-- NEW: 72-Hour Snow Conditions Evolution Timeline (12 x 6-hr blocks) -->
+        <div class="px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-900/25 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100" id="hero-timeline-title">72-Hour Snow Conditions Forecast</h3>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">6-hour evolution tracking fresh snow accumulation, wind-packing &amp; melt-freeze crusts · Click any block to inspect</p>
+            </div>
+            <div id="hero-best-surface-pill" class="text-[11px]"></div>
+          </div>
+
+          <div class="table-scroll" tabindex="0" role="region" aria-label="72-hour snow conditions forecast timeline">
+            <div id="hero-snow-timeline" class="min-w-[820px]"></div>
+          </div>
+
+          <div id="hero-timeline-detail" class="grid grid-cols-1 md:grid-cols-3 gap-2.5"></div>
+          <div id="hero-timeline-transitions" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
         <!-- WU Combined Hourly Weather Strip -->
         <div class="px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700/80">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -366,15 +384,24 @@
       </div>
 
       <div class="wu-card rounded-xl p-4 sm:p-5">
-        <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-3">12-Hour Summary Windows</h3>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="12-hour forecast summary windows">
-          <table class="w-full text-left text-xs border-collapse min-w-[780px]">
-            <thead>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white" id="dd-windows-title">72-Hour Snow Evolution (6-Hour Blocks)</h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400" id="dd-windows-subtitle">Tracks fresh snow buffer, wind-packing, and melt-freeze crusts across Base, Mid-Mountain &amp; Summit.</p>
+          </div>
+          <div class="inline-flex rounded-md border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px]">
+            <button type="button" data-dd-mode="6h" class="dd-mode-btn px-2.5 py-1 rounded bg-white dark:bg-sky-500/25 text-wu-blue dark:text-sky-300 font-semibold shadow-sm">6-Hr Snow Evolution</button>
+            <button type="button" data-dd-mode="12h" class="dd-mode-btn px-2.5 py-1 rounded text-slate-600 dark:text-slate-400">12-Hr Summary</button>
+          </div>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Forecast snow evolution summary windows">
+          <table class="w-full text-left text-xs border-collapse min-w-[820px]">
+            <thead id="dd-windows-thead">
               <tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
                 <th class="py-2 pr-3">Window</th>
-                <th class="py-2 px-3">New Snow</th>
-                <th class="py-2 px-3">Avg Temp</th>
-                <th class="py-2 px-3">Avg / Max Wind</th>
+                <th class="py-2 px-3">New / Fresh</th>
+                <th class="py-2 px-3">Temp</th>
+                <th class="py-2 px-3">Wind / Gust</th>
                 <th class="py-2 px-3">Freezing Lvl</th>
                 <th class="py-2 px-3">Snow Type (Base / Mid / Summit)</th>
                 <th class="py-2 pl-3 text-right">Score</th>
