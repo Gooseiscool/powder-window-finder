@@ -32,8 +32,35 @@ const snotelCache = createFeedCache({
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+const PACIFIC_HOUR_FMT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Los_Angeles',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  weekday: 'short',
+  hourCycle: 'h23'
+});
+
+function formatPacificHourParts(dateObj) {
+  const parts = PACIFIC_HOUR_FMT.formatToParts(dateObj);
+  const year = parts.find(p => p.type === 'year')?.value;
+  const month = parts.find(p => p.type === 'month')?.value;
+  const day = parts.find(p => p.type === 'day')?.value;
+  const weekday = parts.find(p => p.type === 'weekday')?.value || DAY_NAMES[0];
+  let hh = parts.find(p => p.type === 'hour')?.value || '00';
+  if (hh === '24') hh = '00';
+  const hr = Number(hh);
+  return {
+    rawTime: `${year}-${month}-${day}T${hh}:00`,
+    label: `${weekday} ${hr % 12 === 0 ? 12 : hr % 12}${hr >= 12 ? 'p' : 'a'}`,
+    hr
+  };
+}
+
 function buildSnapshotBands(resort) {
-  const start = new Date('2026-12-29T17:00:00-08:00');
+  const start = new Date();
+  start.setMinutes(0, 0, 0);
   const { snowBase, tempBase, windBase, freezeBase } = resort.seed;
   const bandSpecs = [
     { key: 'base', elevFt: resort.baseFt, snowMult: 0.85, windMult: 0.78 },
@@ -57,12 +84,9 @@ function buildSnapshotBands(resort) {
 
     for (let h = 0; h < 72; h++) {
       const d = new Date(start.getTime() + h * 3600 * 1000);
-      const localD = new Date(d.getTime() - 8 * 3600 * 1000);
-      const hr = localD.getUTCHours();
-      const dayIdx = localD.getUTCDay();
-      const isoDate = localD.toISOString().slice(0, 10);
-      rawTimes.push(`${isoDate}T${String(hr).padStart(2, '0')}:00`);
-      times.push(`${DAY_NAMES[dayIdx]} ${hr % 12 === 0 ? 12 : hr % 12}${hr >= 12 ? 'p' : 'a'}`);
+      const { rawTime, label, hr } = formatPacificHourParts(d);
+      rawTimes.push(rawTime);
+      times.push(label);
 
       const wave = Math.max(0, Math.sin(((h - 4) / 36) * Math.PI));
       const pulse = Math.max(0, Math.sin(((h - 44) / 22) * Math.PI)) * 0.45;
@@ -113,6 +137,7 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
     const avgTempF = Number((mid.tempF.reduce((a, b) => a + b, 0) / Math.max(1, mid.tempF.length)).toFixed(1));
     const avgWindMph = Number((mid.windMph.reduce((a, b) => a + b, 0) / Math.max(1, mid.windMph.length)).toFixed(1));
     const maxWindMph = Number(Math.max(...mid.windMph).toFixed(1));
+    const maxGustMph = Number(Math.max(...(mid.gustMph?.length ? mid.gustMph : mid.windMph)).toFixed(1));
     const avgFreezeFt = Math.round(mid.freezeFt.reduce((a, b) => a + b, 0) / Math.max(1, mid.freezeFt.length));
 
     const passRaw = wsdotById[resort.id] || {
@@ -133,7 +158,9 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
       elevFt: resort.snotel.elevFt,
       ...resort.snotel.snapshot,
       medianSweIn: null,
-      densityPct: Math.round((resort.snotel.snapshot.sweIn / resort.snotel.snapshot.depthIn) * 100),
+      densityPct: resort.snotel.snapshot.depthIn > 0
+        ? Math.round((resort.snotel.snapshot.sweIn / resort.snotel.snapshot.depthIn) * 100)
+        : 0,
       lastObservedDate: null,
       series7d: [],
       series72h: [],
@@ -220,6 +247,7 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
         avgTempF,
         avgWindMph,
         maxWindMph,
+        maxGustMph,
         avgFreezeFt
       },
       avy,

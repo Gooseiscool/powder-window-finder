@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifySnowCondition, normalizeFreezeFeet, simulateSnowConditions72h } from '../src/snowClassifier.js';
 import { normalizePassName } from '../src/feeds/wsdot.js';
+import { getCurrentPacificIsoHour, findForecastStartIndex } from '../src/feeds/openMeteo.js';
 
 function makeTimes72() {
   const days = ['Wed', 'Thu', 'Fri', 'Sat'];
@@ -158,3 +159,49 @@ test('simulateSnowConditions72h preserves powder and tracks wind-packing', () =>
   assert.equal(tlWind.blocks[1].bands.mid.type, 'Wind-Scoured / Slab');
   assert.equal(tlWind.blocks[2].bands.mid.type, 'Wind-Packed / Scoured');
 });
+
+test('getCurrentPacificIsoHour formats PST and PDT correctly', () => {
+  assert.equal(getCurrentPacificIsoHour(new Date('2026-12-30T06:35:00Z')), '2026-12-29T22:00');
+  assert.equal(getCurrentPacificIsoHour(new Date('2026-07-15T18:45:00Z')), '2026-07-15T11:00');
+});
+
+test('findForecastStartIndex matches exact hour, clamps near end, and handles empty array', () => {
+  const times = [];
+  const base = Date.UTC(2026, 11, 29, 0);
+  for (let i = 0; i < 168; i++) {
+    const d = new Date(base + i * 3600 * 1000);
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const hh = String(d.getUTCHours()).padStart(2, '0');
+    times.push(`${yyyy}-${mm}-${dd}T${hh}:00`);
+  }
+  assert.equal(findForecastStartIndex(times, times[22], 72), 22);
+  assert.equal(findForecastStartIndex(times, times[150], 72), 96);
+  assert.equal(findForecastStartIndex([], '2026-12-29T22:00', 72), 0);
+});
+
+test('simulateSnowConditions72h uses 6-hour block midpoint for isDaylight', () => {
+  const resort = { baseFt: 4000, midFt: 5000, summitFt: 6000 };
+  const makeTimesFromHour = (startHr) => {
+    const days = ['Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const times = [];
+    for (let i = 0; i < 72; i++) {
+      const d = days[Math.floor((startHr + i) / 24) % days.length];
+      const h24 = (startHr + i) % 24;
+      const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+      times.push(`${d} ${h12}${h24 >= 12 ? 'p' : 'a'}`);
+    }
+    return times;
+  };
+  const seriesBase = makeBandSeries([{ snowIn: 1, tempF: 24, windMph: 8, gustMph: 14, freezeFt: 2500 }]);
+
+  const eveningSeries = { ...seriesBase, times: makeTimesFromHour(17) };
+  const tlEvening = simulateSnowConditions72h(resort, { base: eveningSeries, mid: eveningSeries, summit: eveningSeries });
+  assert.equal(tlEvening.blocks[0].isDaylight, false);
+
+  const morningSeries = { ...seriesBase, times: makeTimesFromHour(6) };
+  const tlMorning = simulateSnowConditions72h(resort, { base: morningSeries, mid: morningSeries, summit: morningSeries });
+  assert.equal(tlMorning.blocks[0].isDaylight, true);
+});
+

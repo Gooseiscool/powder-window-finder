@@ -241,7 +241,8 @@ function parseBlockLabel(startLabel, endLabel) {
   const sHalf = mStart[3];
   const hr24 = (sNum % 12) + (sHalf === 'p' ? 12 : 0);
   const eTime = mEnd ? `${mEnd[2]}${mEnd[3]}` : `${endLabel || ''}`;
-  const isDaylight = hr24 >= 6 && hr24 <= 16;
+  const midHr24 = (hr24 + 3) % 24;
+  const isDaylight = midHr24 >= 7 && midHr24 < 17;
   return {
     dayLabel,
     shortTime: `${sNum}${sHalf}–${eTime}`,

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="dark light" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="description" content="Washington ski resort powder forecast and backcountry avalanche lab with Base, Mid-Mountain, and Summit snow-condition predictions up to 72 hours." />
   <title>PNW Backcountry Avy &amp; Powder Lab — Washington Ski Forecast</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Cpath d='M5 24l7-12 5 7 4-5 6 10H5z' fill='%2338bdf8'/%3E%3Ccircle cx='22' cy='9' r='2.5' fill='%23f8fafc'/%3E%3C/svg%3E" />
@@ -11,14 +11,12 @@
     (function () {
       try {
         var saved = localStorage.getItem('pwf_theme_v2');
-        if (saved === 'light') {
-          document.documentElement.classList.remove('dark');
-        } else {
-          document.documentElement.classList.add('dark');
-        }
-      } catch (e) {
-        document.documentElement.classList.add('dark');
-      }
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var resolved = (saved === 'light' || saved === 'dark') ? saved : (prefersDark ? 'dark' : 'light');
+        if (meta) meta.content = (saved === 'light' || saved === 'dark') ? saved : 'light dark';
+        document.documentElement.classList.toggle('dark', resolved === 'dark');
+      } catch (e) {}
     })();
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -44,7 +42,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=5" />
 </head>
 <body class="min-h-screen antialiased" data-sky="clear">
 
@@ -66,28 +64,34 @@
 
       <div class="flex items-center gap-1.5 flex-wrap">
         <label for="quick-resort-select" class="sr-only">Quick Switch Resort</label>
-        <select id="quick-resort-select" class="text-xs font-medium max-w-[168px] rounded-full bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/15 border border-slate-900/15 dark:border-white/20 text-slate-900 dark:text-white px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400">
+        <select id="quick-resort-select" class="text-xs font-medium max-w-[155px] rounded-full bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/15 border border-slate-900/15 dark:border-white/20 text-slate-900 dark:text-white px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400">
         </select>
 
         <div class="hidden xl:flex items-center gap-1 text-[10px] font-semibold">
-          <span id="weather-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-900 dark:text-amber-200">
+          <span id="weather-source-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-900 dark:text-amber-200">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Weather: …
           </span>
-          <span id="nwac-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/5 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200">
+          <span id="nwac-source-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/5 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200">
             NWAC: …
           </span>
-          <span id="wsdot-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/5 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200">
+          <span id="wsdot-source-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/5 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200">
             WSDOT: …
           </span>
-          <span id="snotel-source-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/5 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200">
+          <span id="snotel-source-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/5 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200">
             SNOTEL: …
           </span>
         </div>
 
-        <button id="theme-toggle-btn" type="button" title="Toggle Light / Dark Sky" class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-full bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 border border-slate-900/15 dark:border-white/20 text-slate-900 dark:text-white transition">
-          <i data-lucide="sun" id="theme-icon" class="w-3.5 h-3.5"></i>
-          <span class="hidden sm:inline" id="theme-label">Light</span>
-        </button>
+        <div id="theme-segmented" class="aw-segmented border border-slate-900/10 dark:border-white/15" role="group" aria-label="Day and Night appearance mode">
+          <button type="button" data-theme-mode="light" class="theme-mode-btn aw-seg-btn inline-flex items-center gap-1" aria-pressed="false" title="Day mode (bright alpine sky)">
+            <i data-lucide="sun" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Day</span>
+          </button>
+          <button type="button" data-theme-mode="dark" class="theme-mode-btn aw-seg-btn inline-flex items-center gap-1" aria-pressed="false" title="Night mode (dark alpine sky)">
+            <i data-lucide="moon" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Night</span>
+          </button>
+        </div>
 
         <button id="refresh-btn" type="button" class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-full bg-sky-600 dark:bg-sky-400 hover:bg-sky-700 dark:hover:bg-sky-300 text-white dark:text-slate-950 transition shadow-sm">
           <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -175,7 +179,7 @@
 
         <div class="flex items-center justify-center gap-2.5 flex-wrap pt-2.5">
           <span id="hero-score-pill" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/75 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white backdrop-blur-md"></span>
-          <button id="inspect-best-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-sky-600 dark:bg-white/18 hover:bg-sky-700 dark:hover:bg-white/25 border border-transparent dark:border-white/20 text-white text-xs font-semibold transition backdrop-blur-md">
+          <button id="inspect-best-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-sky-600 dark:bg-white/20 hover:bg-sky-700 dark:hover:bg-white/25 border border-transparent dark:border-white/20 text-white text-xs font-semibold transition backdrop-blur-md">
             <i data-lucide="line-chart" class="w-3.5 h-3.5"></i> Full 72-Hr Forecast →
           </button>
         </div>
@@ -213,7 +217,7 @@
             </div>
             <span class="text-[10px] text-slate-500 dark:text-slate-400">Tap row to compare</span>
           </div>
-          <div id="aw-7day-list" class="divide-y divide-slate-900/8 dark:divide-white/8"></div>
+          <div id="aw-7day-list" class="divide-y divide-slate-900/10 dark:divide-white/10"></div>
         </div>
 
         <div class="wu-card p-4 sm:p-5 lg:col-span-6 flex flex-col gap-3">
@@ -503,7 +507,7 @@
                 <th class="py-2 pl-3 text-right">Score</th>
               </tr>
             </thead>
-            <tbody id="dd-windows-tbody" class="divide-y divide-slate-900/8 dark:divide-white/8"></tbody>
+            <tbody id="dd-windows-tbody" class="divide-y divide-slate-900/10 dark:divide-white/10"></tbody>
           </table>
         </div>
       </div>
@@ -577,7 +581,7 @@
                 <th class="py-2 pl-3 text-right">Density</th>
               </tr>
             </thead>
-            <tbody id="snotel-network-tbody" class="divide-y divide-slate-900/8 dark:divide-white/8"></tbody>
+            <tbody id="snotel-network-tbody" class="divide-y divide-slate-900/10 dark:divide-white/10"></tbody>
           </table>
         </div>
       </div>
@@ -636,7 +640,7 @@
                 <th class="py-2 pl-3 text-right">Elevation Fit</th>
               </tr>
             </thead>
-            <tbody id="elev-tbody" class="divide-y divide-slate-900/8 dark:divide-white/8"></tbody>
+            <tbody id="elev-tbody" class="divide-y divide-slate-900/10 dark:divide-white/10"></tbody>
           </table>
         </div>
       </div>
@@ -716,7 +720,7 @@
                 <th class="py-2 pl-3 text-right">Phase Risk</th>
               </tr>
             </thead>
-            <tbody id="lapse-tbody" class="divide-y divide-slate-900/8 dark:divide-white/8"></tbody>
+            <tbody id="lapse-tbody" class="divide-y divide-slate-900/10 dark:divide-white/10"></tbody>
           </table>
         </div>
       </div>
@@ -855,7 +859,7 @@
                 <th class="py-2 pl-3 text-right">Result</th>
               </tr>
             </thead>
-            <tbody id="bt-tbody" class="divide-y divide-slate-900/8 dark:divide-white/8"></tbody>
+            <tbody id="bt-tbody" class="divide-y divide-slate-900/10 dark:divide-white/10"></tbody>
           </table>
         </div>
       </div>
@@ -934,6 +938,6 @@
     <div>Backcountry travel carries avalanche risk. Verify <a href="https://nwac.us/forecasts/avalanche" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-300 hover:underline font-medium">nwac.us</a> &amp; <a href="https://wsdot.com/travel/real-time/mountainpasses/" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-300 hover:underline font-medium">wsdot.com</a> before departing.</div>
   </footer>
 
-  <script src="/app.js" defer></script>
+  <script src="/app.js?v=5" defer></script>
 </body>
 </html>

@@ -101,7 +101,7 @@ async function fetchViaPublicGis() {
       tempF: null,
       status: combineDirections(a.TravelDirection1, a.PublicMessage1, a.TravelDirection2, a.PublicMessage2),
       condition: [road, weather].filter(Boolean).join(' · ') || 'No condition note',
-      updated: a.DisplayDate ? new Date(a.DisplayDate).toISOString() : null,
+      updated: parseWsdotDotNetDate(a.DisplayDate),
       source: 'wsdot-gis'
     });
   }

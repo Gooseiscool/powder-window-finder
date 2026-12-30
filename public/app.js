@@ -153,8 +153,8 @@
       card: 'border-rose-500/25 dark:border-rose-300/25 bg-rose-500/10 dark:bg-rose-950/25'
     },
     packed: {
-      badge: 'bg-slate-500/15 text-slate-900 border-slate-500/30 dark:bg-white/12 dark:text-slate-100 dark:border-white/20',
-      card: 'border-slate-500/20 dark:border-white/12 bg-slate-500/8 dark:bg-white/6'
+      badge: 'bg-slate-500/15 text-slate-900 border-slate-500/30 dark:bg-white/15 dark:text-slate-100 dark:border-white/20',
+      card: 'border-slate-500/20 dark:border-white/15 bg-slate-500/10 dark:bg-white/5'
     }
   };
 
@@ -282,8 +282,26 @@
       tick: dark ? 'rgba(226,232,240,0.72)' : '#334155',
       grid: dark ? 'rgba(255,255,255,0.09)' : 'rgba(15,35,66,0.08)',
       legend: dark ? '#e2e8f0' : '#1e293b',
-      title: dark ? 'rgba(226,232,240,0.72)' : '#475569'
+      title: dark ? 'rgba(226,232,240,0.72)' : '#475569',
+      sky: dark ? '#38bdf8' : '#0284c7',
+      emerald: dark ? '#34d399' : '#047857',
+      amber: dark ? '#fbbf24' : '#b45309',
+      rose: dark ? '#fb7185' : '#e11d48',
+      teal: dark ? '#2dd4bf' : '#0d9488',
+      tooltip: {
+        backgroundColor: dark ? 'rgba(15,23,42,0.94)' : 'rgba(255,255,255,0.96)',
+        titleColor: dark ? '#f8fafc' : '#0f172a',
+        bodyColor: dark ? '#e2e8f0' : '#334155',
+        borderColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(15,35,66,0.12)',
+        borderWidth: 1
+      }
     };
+  }
+
+  function hydrateIcons() {
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
+    }
   }
 
   function showToast(msg, type = 'info') {
@@ -307,11 +325,23 @@
   function safeSet(key, val) {
     try { localStorage.setItem(key, val); } catch {}
   }
+  function safeRemove(key) {
+    try { localStorage.removeItem(key); } catch {}
+  }
+
+  function getSystemTheme() {
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  function resolveStoredTheme() {
+    const saved = safeGet(STORAGE_KEY_THEME);
+    if (saved === 'dark' || saved === 'light') return saved;
+    return getSystemTheme();
+  }
 
   function loadPersistedState() {
-    const savedTheme = safeGet(STORAGE_KEY_THEME);
-    if (savedTheme === 'dark' || savedTheme === 'light') state.theme = savedTheme;
-    applyTheme(state.theme, false);
+    state.theme = resolveStoredTheme();
+    applyTheme(state.theme, { persist: false, rerender: false });
 
     try {
       const rawA = safeGet(STORAGE_KEY_ALERTS);
@@ -333,16 +363,33 @@
     } catch {}
   }
 
-  function applyTheme(mode, rerender = true) {
-    state.theme = mode;
-    document.documentElement.classList.toggle('dark', mode === 'dark');
-    const lbl = document.getElementById('theme-label');
-    const icon = document.getElementById('theme-icon');
-    if (lbl) lbl.textContent = mode === 'dark' ? 'Light' : 'Dark';
-    if (icon) icon.setAttribute('data-lucide', mode === 'dark' ? 'sun' : 'moon');
-    safeSet(STORAGE_KEY_THEME, mode);
+  function applyTheme(mode, { persist = true, rerender = true } = {}) {
+    const next = mode === 'light' ? 'light' : 'dark';
+    state.theme = next;
+    document.documentElement.classList.toggle('dark', next === 'dark');
+
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (persist) {
+      if (next === getSystemTheme()) {
+        safeRemove(STORAGE_KEY_THEME);
+        if (meta) meta.content = 'light dark';
+      } else {
+        safeSet(STORAGE_KEY_THEME, next);
+        if (meta) meta.content = next;
+      }
+    } else if (meta) {
+      const saved = safeGet(STORAGE_KEY_THEME);
+      meta.content = (saved === 'light' || saved === 'dark') ? saved : 'light dark';
+    }
+
+    document.querySelectorAll('.theme-mode-btn').forEach(btn => {
+      const isActive = btn.getAttribute('data-theme-mode') === next;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    });
+
     if (rerender) renderAll();
-    else if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+    else hydrateIcons();
   }
 
   function classifyFallbackClient(elevFt, tempF, snowIn, windMph, freezeFt) {
@@ -355,18 +402,65 @@
     return { type: 'Packed Powder / Firm', shortLabel: 'Packed Pow', category: 'packed', slr: null, summary: 'Settled winter snow.', metrics: { elevFt, tempF, snowIn: 0, rainIn: 0, windMph, gustMph: Math.round(windMph * 1.4), freezeFt } };
   }
 
+  const PACIFIC_HOUR_FMT = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    weekday: 'short',
+    hourCycle: 'h23'
+  });
+
+  function formatPacificHourParts(dateObj) {
+    const parts = PACIFIC_HOUR_FMT.formatToParts(dateObj);
+    const year = parts.find(p => p.type === 'year')?.value;
+    const month = parts.find(p => p.type === 'month')?.value;
+    const day = parts.find(p => p.type === 'day')?.value;
+    const weekday = parts.find(p => p.type === 'weekday')?.value || 'Sun';
+    let hh = parts.find(p => p.type === 'hour')?.value || '00';
+    if (hh === '24') hh = '00';
+    const hr = Number(hh);
+    return {
+      rawTime: `${year}-${month}-${day}T${hh}:00`,
+      label: `${weekday} ${hr % 12 === 0 ? 12 : hr % 12}${hr >= 12 ? 'p' : 'a'}`,
+      hr
+    };
+  }
+
+  function addOneHourLabelClient(label) {
+    const m = String(label || '').match(/^([A-Za-z]{3})\s+(\d{1,2})([ap])$/);
+    if (!m) return label;
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const dayIdx = days.indexOf(m[1]);
+    const hr24 = ((Number(m[2]) % 12) + (m[3] === 'p' ? 12 : 0) + 1) % 24;
+    const nextDay = dayIdx >= 0 ? days[(dayIdx + (hr24 === 0 ? 1 : 0)) % 7] : m[1];
+    const h12 = hr24 % 12 === 0 ? 12 : hr24 % 12;
+    return `${nextDay} ${h12}${hr24 >= 12 ? 'p' : 'a'}`;
+  }
+
+  function isHourDaylight(label, rawTime) {
+    const rm = typeof rawTime === 'string' ? rawTime.match(/T(\d{2})/) : null;
+    if (rm) {
+      const hr = Number(rm[1]);
+      return hr >= 7 && hr < 17;
+    }
+    const lm = String(label || '').match(/(\d{1,2})([ap])$/i);
+    if (!lm) return true;
+    const hr = (Number(lm[1]) % 12) + (lm[2].toLowerCase() === 'p' ? 12 : 0);
+    return hr >= 7 && hr < 17;
+  }
+
   function buildSnapshotForecast(resort) {
     const rawTimes = [], times = [], snowIn = [], rainIn = [], tempF = [], windMph = [], gustMph = [], freezeFt = [], weatherCode = [];
-    const start = new Date('2026-12-29T17:00:00-08:00');
+    const start = new Date();
+    start.setMinutes(0, 0, 0);
     const { snowBase, tempBase, windBase, freezeBase } = resort.seed;
-    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     for (let h = 0; h < 72; h++) {
       const d = new Date(start.getTime() + h * 3600 * 1000);
-      const localD = new Date(d.getTime() - 8 * 3600 * 1000);
-      const hr = localD.getUTCHours();
-      const isoDate = localD.toISOString().slice(0, 10);
-      rawTimes.push(`${isoDate}T${String(hr).padStart(2, '0')}:00`);
-      times.push(`${dayNames[localD.getUTCDay()]} ${hr % 12 === 0 ? 12 : hr % 12}${hr >= 12 ? 'p' : 'a'}`);
+      const { rawTime, label, hr } = formatPacificHourParts(d);
+      rawTimes.push(rawTime);
+      times.push(label);
       const wave = Math.max(0, Math.sin(((h - 4) / 36) * Math.PI));
       const pulse = Math.max(0, Math.sin(((h - 44) / 22) * Math.PI)) * 0.45;
       const diurnal = Math.sin(((hr - 9) / 24) * Math.PI * 2) * 3.8;
@@ -438,7 +532,7 @@
       for (let b = 0; b < 12; b++) {
         const i0 = b * 6, i1 = Math.min(72, i0 + 6);
         const startLbl = f.times[i0] || `H${i0}`;
-        const endLbl = f.times[i1] || `H${i1}`;
+        const endLbl = i1 < f.times.length ? f.times[i1] : addOneHourLabelClient(f.times[i1 - 1]);
         const dateIso = typeof f.rawTimes?.[i0] === 'string' ? f.rawTimes[i0].slice(0, 10) : null;
         const bands = {};
         for (const [key, label, elevFt, tOff, wMult, sMult] of [
@@ -467,12 +561,13 @@
         const mE = endLbl.match(/^([A-Za-z]{3})\s+(\d{1,2}[ap])$/);
         const hrMatch = startLbl.match(/(\d{1,2})([ap])$/);
         const hr24 = hrMatch ? ((Number(hrMatch[1]) % 12) + (hrMatch[2] === 'p' ? 12 : 0)) : 9;
+        const midHr24 = (hr24 + 3) % 24;
         blocks.push({
           index: b, startHour: i0, endHour: i1, dateIso,
           dayLabel: mS ? mS[1] : '',
           shortTime: `${mS ? mS[2] : startLbl}–${mE ? mE[2] : endLbl}`,
           rangeLabel: `${startLbl} – ${mE ? mE[2] : endLbl}`,
-          isDaylight: hr24 >= 6 && hr24 <= 16,
+          isDaylight: midHr24 >= 7 && midHr24 < 17,
           bands
         });
       }
@@ -555,7 +650,7 @@
     const box = isLive
       ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-900 dark:text-emerald-200'
       : 'bg-amber-500/15 border-amber-500/35 text-amber-900 dark:text-amber-200';
-    el.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${box}`;
+    el.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${box}`;
     el.replaceChildren();
     const dotEl = document.createElement('span');
     dotEl.className = `w-1.5 h-1.5 rounded-full ${dot}`;
@@ -644,6 +739,7 @@
     const avgTempF = Number((f.tempF.reduce((a, b) => a + b, 0) / f.tempF.length).toFixed(1));
     const avgWindMph = Number((f.windMph.reduce((a, b) => a + b, 0) / f.windMph.length).toFixed(1));
     const maxWindMph = Number(Math.max(...f.windMph).toFixed(1));
+    const maxGustMph = Number(Math.max(...(f.gustMph?.length ? f.gustMph : f.windMph)).toFixed(1));
     const avgFreezeFt = Math.round(f.freezeFt.reduce((a, b) => a + b, 0) / f.freezeFt.length);
     const subSnow = scoreSnow(totalSnow72);
     const subFreeze = scoreFreezeRisk(resort, f.freezeFt);
@@ -661,13 +757,13 @@
         scoreTemp(f.tempF.slice(i, i + 6)) * nw.temp;
       if (ws > bestWinScore) { bestWinScore = ws; bestWinStart = i; }
     }
-    const peakWindowLabel = `${f.times[bestWinStart]} – ${f.times[Math.min(71, bestWinStart + 5)]}`;
+    const peakWindowLabel = `${f.times[bestWinStart]} – ${f.times[Math.min(Math.max(0, f.times.length - 1), bestWinStart + 5)]}`;
     const peakWindowSnow = Number(f.snowIn.slice(bestWinStart, bestWinStart + 6).reduce((a, b) => a + b, 0).toFixed(1));
     const avy = state.avyData[resort.id] || { lower: 2, middle: 2, upper: 2, note: '', problems: [] };
     const maxAvy = Math.max(avy.lower, avy.middle, avy.upper);
     return {
       resort, totalSnow72, snow24, avgTempF, feelsLikeF: computeFeelsLike(avgTempF, avgWindMph),
-      avgWindMph, maxWindMph, avgFreezeFt,
+      avgWindMph, maxWindMph, maxGustMph, avgFreezeFt,
       subSnow, subFreeze, subWind, subTemp,
       contribSnow: Math.round(subSnow * nw.snow),
       contribFreeze: Math.round(subFreeze * nw.freeze),
@@ -748,10 +844,12 @@
   function getHourSnowCondition(resortId, hourIdx, bandKey = 'mid') {
     const blocks = state.snowTimeline72h[resortId]?.blocks || [];
     const blockIdx = Math.max(0, Math.min(blocks.length - 1, Math.floor(hourIdx / 6)));
+    const series = state.forecasts[resortId];
+    const hourDay = isHourDaylight(series?.times?.[hourIdx], series?.rawTimes?.[hourIdx]);
     const cond = blocks[blockIdx]?.bands?.[bandKey];
-    if (cond) return { ...cond, isDaylight: blocks[blockIdx]?.isDaylight ?? true, rangeLabel: blocks[blockIdx]?.rangeLabel || '' };
+    if (cond) return { ...cond, isDaylight: hourDay, rangeLabel: blocks[blockIdx]?.rangeLabel || '' };
     const eb = state.elevationBands[resortId]?.[bandKey]?.snowType;
-    return eb ? { ...eb, isDaylight: true, rangeLabel: '' } : null;
+    return eb ? { ...eb, isDaylight: hourDay, rangeLabel: '' } : null;
   }
 
   function renderBandCardsHtml(resortId, windowKey = 'next72h') {
@@ -839,7 +937,7 @@
       const dayBadge = blk.isDaylight
         ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400" title="Daylight skiing window"></span>'
         : '<span class="inline-block w-1.5 h-1.5 rounded-full bg-slate-400/70" title="Overnight window"></span>';
-      return `<button type="button" data-timeline-block="${idx}" aria-pressed="${isSel}" class="px-1 py-1 text-center rounded-lg transition ${isSel ? 'bg-slate-900/10 dark:bg-white/18 text-slate-900 dark:text-white font-semibold' : 'text-slate-600 dark:text-slate-300/75 hover:bg-slate-900/5 dark:hover:bg-white/10'}">
+      return `<button type="button" data-timeline-block="${idx}" aria-pressed="${isSel}" class="px-1 py-1 text-center rounded-lg transition ${isSel ? 'bg-slate-900/10 dark:bg-white/20 text-slate-900 dark:text-white font-semibold' : 'text-slate-600 dark:text-slate-300/75 hover:bg-slate-900/5 dark:hover:bg-white/10'}">
         <div class="text-[9px] font-semibold uppercase tracking-wider leading-tight flex items-center justify-center gap-1">${showDay ? escapeHtml(blk.dayLabel) : '&nbsp;'} ${dayBadge}</div>
         <div class="text-[10px] tabular-nums leading-tight mt-0.5">${escapeHtml(blk.shortTime)}</div>
       </button>`;
@@ -896,7 +994,7 @@
         ? '<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-200">Daylight</span>'
         : '<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-500/15 text-slate-700 dark:text-slate-300">Overnight</span>';
       const noteHtml = band.transitionNote
-        ? `<div class="text-[10px] font-medium text-slate-800 dark:text-slate-100 bg-white/50 dark:bg-white/8 rounded-lg px-2.5 py-1.5">↳ ${escapeHtml(band.transitionNote)}</div>`
+        ? `<div class="text-[10px] font-medium text-slate-800 dark:text-slate-100 bg-white/50 dark:bg-white/10 rounded-lg px-2.5 py-1.5">↳ ${escapeHtml(band.transitionNote)}</div>`
         : '';
       return `<div class="rounded-2xl border p-3.5 space-y-2 ${sty.card}">
         <div class="flex items-start justify-between gap-2">
@@ -932,7 +1030,7 @@
 
     const transitions = Array.isArray(tl.keyTransitions) ? tl.keyTransitions.slice(0, 3) : [];
     transEl.innerHTML = transitions.length > 0
-      ? transitions.map(t => `<span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1 rounded-full bg-white/60 dark:bg-white/8 border border-slate-900/10 dark:border-white/12 text-slate-800 dark:text-slate-200"><span class="text-sky-600 dark:text-sky-300 font-bold">•</span>${escapeHtml(t)}</span>`).join('')
+      ? transitions.map(t => `<span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1 rounded-full bg-white/60 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-800 dark:text-slate-200"><span class="text-sky-600 dark:text-sky-300 font-bold">•</span>${escapeHtml(t)}</span>`).join('')
       : '';
 
     gridEl.querySelectorAll('[data-timeline-block]').forEach(btn => {
@@ -940,7 +1038,7 @@
         state.selectedTimelineBlock[resort.id] = Number(btn.getAttribute('data-timeline-block'));
         renderSnowTimelineWidget(resort, ids);
         if (ids.onSelect) ids.onSelect(state.selectedTimelineBlock[resort.id]);
-        if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+        hydrateIcons();
       });
     });
   }
@@ -969,7 +1067,7 @@
       const dayPart = label.split(' ')[0] || '';
       const prevDayPart = h > 0 ? ((series.times[h - 1] || '').split(' ')[0] || '') : dayPart;
       if (h > 0 && dayPart && dayPart !== prevDayPart) {
-        items.push(`<div class="flex flex-col items-center justify-center px-2 border-l border-slate-900/12 dark:border-white/15 text-[10px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">${escapeHtml(dayPart)}</div>`);
+        items.push(`<div class="flex flex-col items-center justify-center px-2 border-l border-slate-900/15 dark:border-white/15 text-[10px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">${escapeHtml(dayPart)}</div>`);
       }
       const cond = getHourSnowCondition(active.resort.id, h, state.hourlyBand);
       const iconName = snowIconName(cond?.category || 'packed', cond?.isDaylight ?? true);
@@ -981,7 +1079,7 @@
       const shortCond = cond?.shortLabel || cond?.type || '—';
       const isNow = h === 0;
       const tip = `${label}: ${cond?.type || '—'} | Temp ${t}°F, Snow ${s}", Wind ${series.windMph[h] ?? '—'} mph`;
-      items.push(`<div title="${escapeHtml(tip)}" class="flex flex-col items-center justify-between gap-1.5 w-[88px] shrink-0 px-1.5 py-2.5 rounded-2xl transition ${isNow ? 'bg-slate-900/8 dark:bg-white/12' : 'hover:bg-slate-900/5 dark:hover:bg-white/8'}">
+      items.push(`<div title="${escapeHtml(tip)}" class="flex flex-col items-center justify-between gap-1.5 w-[88px] shrink-0 px-1.5 py-2.5 rounded-2xl transition ${isNow ? 'bg-slate-900/10 dark:bg-white/15' : 'hover:bg-slate-900/5 dark:hover:bg-white/10'}">
         <span class="text-[11px] font-semibold text-slate-800 dark:text-slate-100">${isNow ? 'Now' : escapeHtml(formatShortHourLabel(label))}</span>
         <i data-lucide="${iconName}" class="w-4 h-4 ${cond?.category === 'blower' || cond?.category === 'dry' || cond?.category === 'fresh' ? 'text-sky-600 dark:text-sky-300' : cond?.category === 'wind' ? 'text-amber-600 dark:text-amber-300' : cond?.category === 'rain' ? 'text-rose-600 dark:text-rose-300' : 'text-slate-700 dark:text-slate-200'}"></i>
         <span class="text-[10px] tabular-nums ${precipCls}">${precipText}</span>
@@ -998,7 +1096,7 @@
     const f = state.forecasts[active.resort.id] || { tempF: [26], windMph: [10], gustMph: [15] };
     const curTemp = Math.round(f.tempF[0] ?? active.avgTempF);
     const curWind = Math.round(f.windMph[0] ?? active.avgWindMph);
-    const curGust = Math.round(f.gustMph?.[0] ?? active.maxWindMph);
+    const curGust = Math.round(f.gustMph?.[0] ?? curWind);
     const curFeels = computeFeelsLike(curTemp, curWind);
     const feelsDiff = curFeels - curTemp;
     const sc = scoreColor(active.composite);
@@ -1081,7 +1179,7 @@
             <circle cx="${dx}" cy="${dy}" r="4" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
           </svg>
         </div>
-        <div class="text-[11px] text-slate-600 dark:text-slate-300/75 tabular-nums">Gusts: ${curGust} mph (72h peak ${active.maxWindMph})</div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-300/75 tabular-nums">Gusts: ${curGust} mph · 72h max ${Math.round(active.maxGustMph)} mph</div>
       </div>
 
       <div class="wu-card p-4 flex flex-col justify-between gap-2.5 min-h-[146px]">
@@ -1153,7 +1251,7 @@
       const snowVal = Number(day.snowIn ?? 0);
       const isSelected = state.tripDayDate === day.date;
 
-      return `<button type="button" data-pick-day="${escapeHtml(day.date)}" class="w-full py-2.5 px-2 rounded-xl flex items-center gap-2 sm:gap-3 text-left transition ${isSelected ? 'bg-slate-900/8 dark:bg-white/10' : 'hover:bg-slate-900/5 dark:hover:bg-white/6'}">
+      return `<button type="button" data-pick-day="${escapeHtml(day.date)}" class="w-full py-2.5 px-2 rounded-xl flex items-center gap-2 sm:gap-3 text-left transition ${isSelected ? 'bg-slate-900/10 dark:bg-white/10' : 'hover:bg-slate-900/5 dark:hover:bg-white/10'}">
         <span class="w-11 text-xs font-semibold text-slate-900 dark:text-white shrink-0">${escapeHtml(dayLbl)}</span>
         <div class="flex flex-col items-center w-9 shrink-0">
           <i data-lucide="${snowIconName(midCond?.category || 'packed', true)}" class="w-4 h-4 ${snowVal >= 1 ? 'text-sky-600 dark:text-sky-300' : 'text-slate-700 dark:text-slate-200'}"></i>
@@ -1174,7 +1272,7 @@
         state.tripDayDate = btn.getAttribute('data-pick-day');
         renderApple7DayList(active);
         renderTripDayCard(getSortedMetrics());
-        if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+        hydrateIcons();
       });
     });
   }
@@ -1194,7 +1292,7 @@
       const c = m.composite >= 78 ? 'text-emerald-700 dark:text-emerald-300' : m.composite >= 62 ? 'text-sky-700 dark:text-sky-300' : 'text-amber-700 dark:text-amber-300';
       const active = m.resort.id === state.selectedResortId
         ? 'bg-white/95 dark:bg-white/20 border-slate-900/15 dark:border-white/30 text-slate-900 dark:text-white shadow-sm'
-        : 'bg-white/45 dark:bg-white/6 border-slate-900/10 dark:border-white/10 text-slate-800 dark:text-slate-100 hover:bg-white/75 dark:hover:bg-white/12';
+        : 'bg-white/45 dark:bg-white/5 border-slate-900/10 dark:border-white/10 text-slate-800 dark:text-slate-100 hover:bg-white/75 dark:hover:bg-white/15';
       return `<button type="button" data-ticker-id="${escapeHtml(m.resort.id)}" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border transition ${active}">
         <span class="font-semibold">${escapeHtml(m.resort.shortName)}</span>
         <span class="opacity-75 tabular-nums">${Math.round(state.forecasts[m.resort.id]?.tempF?.[0] ?? m.avgTempF)}°</span>
@@ -1205,6 +1303,7 @@
     document.querySelectorAll('[data-ticker-id]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.selectedResortId = btn.getAttribute('data-ticker-id');
+        state.snotelResortId = state.selectedResortId;
         renderAll();
       });
     });
@@ -1286,48 +1385,48 @@
       const layerTip = highF <= 22 ? 'Midweight fleece + insulated shell · Low-light rose lens' : highF <= 30 ? 'Light base + shell · Amber/yellow lens' : 'Breathable softshell · Clear or polarized lens';
 
       return `
-        <div class="p-4 sm:p-5 space-y-3 ${slotIdx === 0 && isBluewoodJan2 ? 'bg-blue-50/45 dark:bg-sky-950/20' : ''}">
+        <div class="p-4 sm:p-5 space-y-3 ${slotIdx === 0 && isBluewoodJan2 ? 'bg-sky-500/10' : ''}">
           <div class="flex items-start justify-between gap-2">
             <div>
               <div class="flex items-center gap-1.5 flex-wrap">
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(r.name)}</h3>
                 ${isBluewoodJan2 ? '<span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-wu-blue text-white">Trip Pin</span>' : ''}
               </div>
-              <p class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(cond)} · ${escapeHtml(r.liftsTotal)} lifts</p>
+              <p class="text-[11px] text-slate-600 dark:text-slate-300/75">${escapeHtml(cond)} · ${escapeHtml(r.liftsTotal)} lifts</p>
             </div>
             <div class="text-right shrink-0">
               <span class="text-xl font-bold tabular-nums ${sc.text}">${dayScore}</span>
-              <span class="block text-[9px] uppercase font-semibold text-slate-500">score</span>
+              <span class="block text-[9px] uppercase font-semibold text-slate-500 dark:text-slate-400">score</span>
             </div>
           </div>
 
           <div class="grid grid-cols-2 gap-2 text-xs">
-            <div class="wu-subcard rounded-md px-2.5 py-1.5">
+            <div class="wu-subcard px-2.5 py-1.5">
               <span class="text-[10px] text-slate-500 dark:text-slate-400 block">High / Low</span>
               <span class="font-bold text-slate-900 dark:text-white tabular-nums">${highF}°F / ${lowF}°F</span>
             </div>
-            <div class="wu-subcard rounded-md px-2.5 py-1.5">
+            <div class="wu-subcard px-2.5 py-1.5">
               <span class="text-[10px] text-slate-500 dark:text-slate-400 block">Day Snow</span>
-              <span class="font-bold text-wu-blue dark:text-sky-400 tabular-nums">${snow} in</span>
+              <span class="font-bold text-sky-700 dark:text-sky-300 tabular-nums">${snow} in</span>
             </div>
-            <div class="wu-subcard rounded-md px-2.5 py-1.5">
+            <div class="wu-subcard px-2.5 py-1.5">
               <span class="text-[10px] text-slate-500 dark:text-slate-400 block">Wind / Freeze</span>
               <span class="font-bold text-slate-900 dark:text-white tabular-nums">${wind} mph · ${freeze.toLocaleString()} ft</span>
             </div>
-            <div class="wu-subcard rounded-md px-2.5 py-1.5">
+            <div class="wu-subcard px-2.5 py-1.5">
               <span class="text-[10px] text-slate-500 dark:text-slate-400 block">Base / Summit</span>
               <span class="font-bold text-slate-900 dark:text-white tabular-nums">${m.estBaseDepthIn}" / ${m.estSummitDepthIn}"</span>
             </div>
           </div>
 
-          <div class="wu-subcard rounded-md p-2.5 space-y-1">
+          <div class="wu-subcard p-2.5 space-y-1">
             <div class="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Snow Type by Elevation</div>
             ${renderMiniBand('Summit', dayTypes.summit)}
             ${renderMiniBand('Mid-Mtn', dayTypes.mid)}
             ${renderMiniBand('Base', dayTypes.base)}
           </div>
 
-          <div class="text-[11px] pt-1 border-t border-slate-200 dark:border-slate-700/80">
+          <div class="text-[11px] pt-1 border-t border-slate-900/10 dark:border-white/10">
             <span class="font-semibold text-slate-700 dark:text-slate-200">Kit / Lens:</span>
             <span class="text-slate-600 dark:text-slate-300">${escapeHtml(layerTip)}</span>
           </div>
@@ -1359,7 +1458,11 @@
       banner.classList.add('hidden');
     }
 
-    renderOverview(sorted, best, alertEval);
+    const active = sorted.find(x => x.resort.id === state.selectedResortId) || best;
+    const curCond = getHourSnowCondition(active.resort.id, 0, 'mid') || state.elevationBands[active.resort.id]?.mid?.snowType;
+    applyAtmosphericSky(curCond?.category || 'packed');
+
+    if (state.activeTab === 'overview') renderOverview(sorted, best, alertEval);
     if (state.activeTab === 'deepdive') renderDeepDive(sorted);
     if (state.activeTab === 'snotel') renderSnotel();
     if (state.activeTab === 'elevation') renderElevation();
@@ -1368,7 +1471,7 @@
     if (state.activeTab === 'backtest') renderBacktest();
     if (state.activeTab === 'alerts') renderAlerts(alertEval);
 
-    if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+    hydrateIcons();
   }
 
   function makeSnowTooltipCallbacks(resortId, getBandKey, hourOffset = 0) {
@@ -1446,7 +1549,9 @@
 
     document.getElementById('inspect-best-btn').onclick = () => {
       state.selectedResortId = active.resort.id;
+      state.snotelResortId = active.resort.id;
       switchTab('deepdive');
+      window.scrollTo({ top: 0, behavior: 'instant' });
     };
 
     renderAppleHourlyStrip(active);
@@ -1468,9 +1573,9 @@
       data: {
         labels: af.times,
         datasets: [
-          { type: 'bar', label: 'Snow (in/hr)', data: af.snowIn, backgroundColor: 'rgba(56,189,248,0.68)', yAxisID: 'ySnow', borderRadius: 3 },
-          { type: 'line', label: 'Temp (°F)', data: af.tempF, borderColor: '#f43f5e', backgroundColor: '#f43f5e', borderWidth: 2, pointRadius: 0, tension: 0.34, yAxisID: 'yTemp' },
-          { type: 'line', label: 'Wind (mph)', data: af.windMph, borderColor: '#fbbf24', borderDash: [4, 3], borderWidth: 1.5, pointRadius: 0, tension: 0.34, yAxisID: 'yWind' }
+          { type: 'bar', label: 'Snow (in/hr)', data: af.snowIn, backgroundColor: pal.sky === '#38bdf8' ? 'rgba(56,189,248,0.68)' : 'rgba(2,132,199,0.72)', yAxisID: 'ySnow', borderRadius: 3 },
+          { type: 'line', label: 'Temp (°F)', data: af.tempF, borderColor: pal.rose, backgroundColor: pal.rose, borderWidth: 2, pointRadius: 0, tension: 0.34, yAxisID: 'yTemp' },
+          { type: 'line', label: 'Wind (mph)', data: af.windMph, borderColor: pal.amber, borderDash: [4, 3], borderWidth: 1.5, pointRadius: 0, tension: 0.34, yAxisID: 'yWind' }
         ]
       },
       options: {
@@ -1478,13 +1583,13 @@
         interaction: { mode: 'index', intersect: false },
         scales: {
           x: { ticks: { color: pal.tick, maxTicksLimit: 12, font: { size: 10 } }, grid: { display: false } },
-          ySnow: { position: 'left', ticks: { color: '#38bdf8', font: { size: 10 } }, grid: { color: pal.grid }, title: { display: true, text: 'Snow (in)', color: '#38bdf8', font: { size: 10 } } },
-          yTemp: { position: 'right', ticks: { color: '#f43f5e', font: { size: 10 } }, grid: { drawOnChartArea: false }, title: { display: true, text: '°F', color: '#f43f5e', font: { size: 10 } } },
-          yWind: { display: false, min: 0, max: 45 }
+          ySnow: { position: 'left', ticks: { color: pal.sky, font: { size: 10 } }, grid: { color: pal.grid }, title: { display: true, text: 'Snow (in)', color: pal.sky, font: { size: 10 } } },
+          yTemp: { position: 'right', ticks: { color: pal.rose, font: { size: 10 } }, grid: { drawOnChartArea: false }, title: { display: true, text: '°F', color: pal.rose, font: { size: 10 } } },
+          yWind: { display: false, min: 0, suggestedMax: 45 }
         },
         plugins: {
           legend: { display: false },
-          tooltip: { callbacks: makeSnowTooltipCallbacks(active.resort.id, () => 'mid') }
+          tooltip: { ...pal.tooltip, callbacks: makeSnowTooltipCallbacks(active.resort.id, () => 'mid') }
         }
       }
     });
@@ -1513,7 +1618,7 @@
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5">
-                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-900/8 dark:bg-white/12 text-slate-800 dark:text-slate-200">#${idx + 1}</span>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-900/10 dark:bg-white/15 text-slate-800 dark:text-slate-200">#${idx + 1}</span>
                   ${hasAlert ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border border-emerald-500/35">Alert</span>` : ''}
                 </div>
                 <h3 class="text-sm font-semibold text-slate-900 dark:text-white mt-1.5 truncate">${escapeHtml(m.resort.name)}</h3>
@@ -1548,7 +1653,12 @@
       `;
     }).join('');
     document.querySelectorAll('[data-open-resort]').forEach(el => {
-      el.addEventListener('click', () => { state.selectedResortId = el.getAttribute('data-open-resort'); switchTab('deepdive'); });
+      el.addEventListener('click', () => {
+        state.selectedResortId = el.getAttribute('data-open-resort');
+        state.snotelResortId = state.selectedResortId;
+        switchTab('deepdive');
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
     });
 
     const labels = sorted.map(m => m.resort.shortName);
@@ -1558,10 +1668,10 @@
       data: {
         labels,
         datasets: [
-          { label: 'Snowfall', data: sorted.map(m => m.contribSnow), backgroundColor: '#38bdf8', borderRadius: 4 },
-          { label: 'Freeze/Rain', data: sorted.map(m => m.contribFreeze), backgroundColor: '#34d399', borderRadius: 4 },
-          { label: 'Wind', data: sorted.map(m => m.contribWind), backgroundColor: '#fbbf24', borderRadius: 4 },
-          { label: 'Temp', data: sorted.map(m => m.contribTemp), backgroundColor: '#2dd4bf', borderRadius: 4 }
+          { label: 'Snowfall', data: sorted.map(m => m.contribSnow), backgroundColor: pal.sky, borderRadius: 4 },
+          { label: 'Freeze/Rain', data: sorted.map(m => m.contribFreeze), backgroundColor: pal.emerald, borderRadius: 4 },
+          { label: 'Wind', data: sorted.map(m => m.contribWind), backgroundColor: pal.amber, borderRadius: 4 },
+          { label: 'Temp', data: sorted.map(m => m.contribTemp), backgroundColor: pal.teal, borderRadius: 4 }
         ]
       },
       options: {
@@ -1570,7 +1680,7 @@
           x: { stacked: true, ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } },
           y: { stacked: true, max: 100, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } }
         },
-        plugins: { legend: { labels: { color: pal.legend, font: { size: 11 }, boxWidth: 10 } } }
+        plugins: { legend: { labels: { color: pal.legend, font: { size: 11 }, boxWidth: 10 } }, tooltip: { ...pal.tooltip } }
       }
     });
 
@@ -1580,18 +1690,18 @@
       data: {
         labels,
         datasets: [
-          { label: '72h Snow (in)', data: sorted.map(m => m.totalSnow72), backgroundColor: 'rgba(56,189,248,0.75)', borderRadius: 5, yAxisID: 'y' },
-          { label: 'Avg Freezing Lvl (ft)', data: sorted.map(m => m.avgFreezeFt), type: 'line', borderColor: '#fbbf24', backgroundColor: '#fbbf24', tension: 0.3, yAxisID: 'y1' }
+          { label: '72h Snow (in)', data: sorted.map(m => m.totalSnow72), backgroundColor: pal.sky === '#38bdf8' ? 'rgba(56,189,248,0.75)' : 'rgba(2,132,199,0.78)', borderRadius: 5, yAxisID: 'y' },
+          { label: 'Avg Freezing Lvl (ft)', data: sorted.map(m => m.avgFreezeFt), type: 'line', borderColor: pal.amber, backgroundColor: pal.amber, tension: 0.3, yAxisID: 'y1' }
         ]
       },
       options: {
         responsive: true, maintainAspectRatio: false,
         scales: {
           x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } },
-          y: { position: 'left', ticks: { color: '#38bdf8', font: { size: 10 } }, grid: { color: pal.grid } },
-          y1: { position: 'right', ticks: { color: '#fbbf24', font: { size: 10 } }, grid: { drawOnChartArea: false } }
+          y: { position: 'left', ticks: { color: pal.sky, font: { size: 10 } }, grid: { color: pal.grid } },
+          y1: { position: 'right', ticks: { color: pal.amber, font: { size: 10 } }, grid: { drawOnChartArea: false } }
         },
-        plugins: { legend: { labels: { color: pal.legend, font: { size: 11 }, boxWidth: 10 } } }
+        plugins: { legend: { labels: { color: pal.legend, font: { size: 11 }, boxWidth: 10 } }, tooltip: { ...pal.tooltip } }
       }
     });
   }
@@ -1648,7 +1758,7 @@
         btn.addEventListener('click', () => {
           state.ddDayFilter = btn.getAttribute('data-dd-day');
           renderDeepDiveConditionsSheet(m);
-          if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+          hydrateIcons();
         });
       });
     }
@@ -1712,7 +1822,7 @@
     const condEl = document.getElementById('dd-hero-snow-cond');
     if (condEl) {
       const slrPill = domBand?.slr
-        ? `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-900/8 dark:bg-white/10 text-slate-800 dark:text-slate-200 tabular-nums">SLR ${escapeHtml(domBand.slr)}</span>`
+        ? `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-900/10 dark:bg-white/10 text-slate-800 dark:text-slate-200 tabular-nums">SLR ${escapeHtml(domBand.slr)}</span>`
         : '';
       condEl.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs sm:text-sm font-semibold ${domSty.badge}">
           <i data-lucide="${snowIconName(domBand?.category || 'packed', true)}" class="w-3.5 h-3.5"></i>
@@ -1738,6 +1848,7 @@
       const rawSel = state.selectedTimelineBlock[r.id];
       const fallbackIdx = Number.isInteger(tl?.bestWindow?.blockIndex) ? tl.bestWindow.blockIndex : 0;
       const selIdx = Math.max(0, Math.min(allBlocks.length - 1, Number.isInteger(rawSel) ? rawSel : fallbackIdx));
+      stripEl.className = activeBlocks.length > 6 ? 'grid gap-1.5 min-w-[680px]' : 'grid gap-1.5';
       stripEl.style.gridTemplateColumns = `repeat(${Math.max(1, activeBlocks.length)}, minmax(68px, 1fr))`;
       stripEl.innerHTML = activeBlocks.map(blk => {
         const bc = blk.bands?.[state.ddBand];
@@ -1764,7 +1875,7 @@
             transId: 'dd-timeline-transitions',
             onSelect: () => renderDeepDiveConditionsSheet(m)
           });
-          if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+          hydrateIcons();
         });
       });
     }
@@ -1779,30 +1890,30 @@
     let yScale = { position: 'right', ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } };
     if (state.ddMetric === 'feelslike') {
       datasets = [
-        { label: 'Feels Like (°F)', data: feelsSlice, borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.12)', borderWidth: 3, fill: true, pointRadius: 0, tension: 0.36 },
+        { label: 'Feels Like (°F)', data: feelsSlice, borderColor: pal.sky, backgroundColor: dark ? 'rgba(56,189,248,0.12)' : 'rgba(2,132,199,0.14)', borderWidth: 3, fill: true, pointRadius: 0, tension: 0.36 },
         { label: 'Actual (°F)', data: tempSlice, borderColor: dark ? 'rgba(226,232,240,0.38)' : 'rgba(71,85,105,0.45)', borderWidth: 2, pointRadius: 0, tension: 0.36 }
       ];
       yScale.ticks.callback = v => `${v}°`;
     } else if (state.ddMetric === 'snow') {
       datasets = [
-        { type: 'bar', label: 'Snow (in/hr)', data: snowSlice, backgroundColor: 'rgba(56,189,248,0.75)', borderRadius: 4, yAxisID: 'y' },
-        { type: 'line', label: 'Snow Quality (Q)', data: qSlice, borderColor: '#34d399', borderWidth: 2.5, pointRadius: 0, tension: 0.32, yAxisID: 'y1' }
+        { type: 'bar', label: 'Snow (in/hr)', data: snowSlice, backgroundColor: dark ? 'rgba(56,189,248,0.75)' : 'rgba(2,132,199,0.75)', borderRadius: 4, yAxisID: 'y' },
+        { type: 'line', label: 'Snow Quality (Q)', data: qSlice, borderColor: pal.emerald, borderWidth: 2.5, pointRadius: 0, tension: 0.32, yAxisID: 'y1' }
       ];
     } else if (state.ddMetric === 'wind') {
       datasets = [
-        { label: 'Sustained Wind (mph)', data: windSlice, borderColor: '#fbbf24', backgroundColor: 'rgba(251,191,36,0.12)', borderWidth: 2.5, fill: true, pointRadius: 0, tension: 0.34 },
-        { label: 'Gusts (mph)', data: gustSlice, borderColor: '#f87171', borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0.34 }
+        { label: 'Sustained Wind (mph)', data: windSlice, borderColor: pal.amber, backgroundColor: dark ? 'rgba(251,191,36,0.12)' : 'rgba(180,83,9,0.12)', borderWidth: 2.5, fill: true, pointRadius: 0, tension: 0.34 },
+        { label: 'Gusts (mph)', data: gustSlice, borderColor: pal.rose, borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0.34 }
       ];
       yScale.min = 0;
     } else if (state.ddMetric === 'freeze') {
       datasets = [
-        { label: 'Freezing Level (ft)', data: frSlice, borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.12)', borderWidth: 2.5, fill: true, pointRadius: 0, tension: 0.34 },
-        { label: `Summit (${r.summitFt.toLocaleString()} ft)`, data: timeSlice.map(() => r.summitFt), borderColor: '#34d399', borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 },
-        { label: `Base (${r.baseFt.toLocaleString()} ft)`, data: timeSlice.map(() => r.baseFt), borderColor: '#f87171', borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 }
+        { label: 'Freezing Level (ft)', data: frSlice, borderColor: pal.sky, backgroundColor: dark ? 'rgba(56,189,248,0.12)' : 'rgba(2,132,199,0.14)', borderWidth: 2.5, fill: true, pointRadius: 0, tension: 0.34 },
+        { label: `Summit (${r.summitFt.toLocaleString()} ft)`, data: timeSlice.map(() => r.summitFt), borderColor: pal.emerald, borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 },
+        { label: `Base (${r.baseFt.toLocaleString()} ft)`, data: timeSlice.map(() => r.baseFt), borderColor: pal.rose, borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 }
       ];
     } else {
       datasets = [
-        { label: 'Actual (°F)', data: tempSlice, borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.12)', borderWidth: 3, fill: true, pointRadius: 0, tension: 0.36 },
+        { label: 'Actual (°F)', data: tempSlice, borderColor: pal.sky, backgroundColor: dark ? 'rgba(56,189,248,0.12)' : 'rgba(2,132,199,0.14)', borderWidth: 3, fill: true, pointRadius: 0, tension: 0.36 },
         { label: 'Feels Like (°F)', data: feelsSlice, borderColor: dark ? 'rgba(226,232,240,0.38)' : 'rgba(71,85,105,0.45)', borderWidth: 2, pointRadius: 0, tension: 0.36 }
       ];
       yScale.ticks.callback = v => `${v}°`;
@@ -1811,8 +1922,8 @@
     const scales = state.ddMetric === 'snow'
       ? {
           x: { ticks: { color: pal.tick, maxTicksLimit: 10, font: { size: 10 } }, grid: { color: pal.grid, tickBorderDash: [4, 4] } },
-          y: { position: 'right', ticks: { color: '#38bdf8', font: { size: 10 }, callback: v => `${v}"` }, grid: { color: pal.grid } },
-          y1: { position: 'left', min: 0, max: 100, ticks: { color: '#34d399', font: { size: 10 }, callback: v => `Q${v}` }, grid: { drawOnChartArea: false } }
+          y: { position: 'right', ticks: { color: pal.sky, font: { size: 10 }, callback: v => `${v}"` }, grid: { color: pal.grid } },
+          y1: { position: 'left', min: 0, max: 100, ticks: { color: pal.emerald, font: { size: 10 }, callback: v => `Q${v}` }, grid: { drawOnChartArea: false } }
         }
       : {
           x: { ticks: { color: pal.tick, maxTicksLimit: 10, font: { size: 10 } }, grid: { color: pal.grid } },
@@ -1821,7 +1932,7 @@
 
     destroyChart('ddConditions');
     charts.ddConditions = new Chart(document.getElementById('ddConditionsChart'), {
-      type: 'line',
+      type: state.ddMetric === 'snow' ? 'bar' : 'line',
       data: { labels: timeSlice, datasets },
       options: {
         responsive: true,
@@ -1830,7 +1941,7 @@
         scales,
         plugins: {
           legend: { display: state.ddMetric === 'freeze' || state.ddMetric === 'wind' || state.ddMetric === 'snow', labels: { color: pal.legend, font: { size: 10 }, boxWidth: 10 } },
-          tooltip: { callbacks: makeSnowTooltipCallbacks(r.id, () => state.ddBand, startH) }
+          tooltip: { ...pal.tooltip, callbacks: makeSnowTooltipCallbacks(r.id, () => state.ddBand, startH) }
         }
       }
     });
@@ -1909,8 +2020,8 @@
       data: {
         labels: f.times,
         datasets: [
-          { label: 'Snow (in/hr)', data: f.snowIn, backgroundColor: 'rgba(56,189,248,0.75)', borderRadius: 3, yAxisID: 'y' },
-          { label: 'Hourly Score', data: hourlyScore, type: 'line', borderColor: '#34d399', pointRadius: 0, tension: 0.35, yAxisID: 'y1' }
+          { label: 'Snow (in/hr)', data: f.snowIn, backgroundColor: pal.sky === '#38bdf8' ? 'rgba(56,189,248,0.75)' : 'rgba(2,132,199,0.75)', borderRadius: 3, yAxisID: 'y' },
+          { label: 'Hourly Score', data: hourlyScore, type: 'line', borderColor: pal.emerald, pointRadius: 0, tension: 0.35, yAxisID: 'y1' }
         ]
       },
       options: {
@@ -1918,12 +2029,12 @@
         interaction: { mode: 'index', intersect: false },
         scales: {
           x: { ticks: { color: pal.tick, maxTicksLimit: 12, font: { size: 10 } }, grid: { display: false } },
-          y: { position: 'left', ticks: { color: '#38bdf8', font: { size: 10 } }, grid: { color: pal.grid } },
-          y1: { position: 'right', min: 0, max: 100, ticks: { color: '#34d399', font: { size: 10 } }, grid: { drawOnChartArea: false } }
+          y: { position: 'left', ticks: { color: pal.sky, font: { size: 10 } }, grid: { color: pal.grid } },
+          y1: { position: 'right', min: 0, max: 100, ticks: { color: pal.emerald, font: { size: 10 } }, grid: { drawOnChartArea: false } }
         },
         plugins: {
           legend: { labels: { color: pal.legend, font: { size: 11 } } },
-          tooltip: { callbacks: makeSnowTooltipCallbacks(r.id, () => 'mid') }
+          tooltip: { ...pal.tooltip, callbacks: makeSnowTooltipCallbacks(r.id, () => 'mid') }
         }
       }
     });
@@ -1934,8 +2045,8 @@
       data: {
         labels: f.times,
         datasets: [
-          { label: 'Temp (°F)', data: f.tempF, borderColor: '#38bdf8', pointRadius: 0, tension: 0.3, yAxisID: 'y' },
-          { label: 'Wind (mph)', data: f.windMph, borderColor: '#fbbf24', pointRadius: 0, tension: 0.3, yAxisID: 'y1' }
+          { label: 'Temp (°F)', data: f.tempF, borderColor: pal.sky, pointRadius: 0, tension: 0.3, yAxisID: 'y' },
+          { label: 'Wind (mph)', data: f.windMph, borderColor: pal.amber, pointRadius: 0, tension: 0.3, yAxisID: 'y1' }
         ]
       },
       options: {
@@ -1943,12 +2054,12 @@
         interaction: { mode: 'index', intersect: false },
         scales: {
           x: { ticks: { color: pal.tick, maxTicksLimit: 12, font: { size: 10 } }, grid: { display: false } },
-          y: { position: 'left', ticks: { color: '#38bdf8', font: { size: 10 } }, grid: { color: pal.grid } },
-          y1: { position: 'right', ticks: { color: '#fbbf24', font: { size: 10 } }, grid: { drawOnChartArea: false } }
+          y: { position: 'left', ticks: { color: pal.sky, font: { size: 10 } }, grid: { color: pal.grid } },
+          y1: { position: 'right', ticks: { color: pal.amber, font: { size: 10 } }, grid: { drawOnChartArea: false } }
         },
         plugins: {
           legend: { labels: { color: pal.legend, font: { size: 11 } } },
-          tooltip: { callbacks: makeSnowTooltipCallbacks(r.id, () => 'mid') }
+          tooltip: { ...pal.tooltip, callbacks: makeSnowTooltipCallbacks(r.id, () => 'mid') }
         }
       }
     });
@@ -1959,9 +2070,9 @@
       data: {
         labels: f.times,
         datasets: [
-          { label: 'Freezing Level (ft)', data: f.freezeFt, borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.12)', fill: true, pointRadius: 0, tension: 0.3 },
-          { label: `Summit (${r.summitFt.toLocaleString()} ft)`, data: f.times.map(() => r.summitFt), borderColor: '#34d399', borderDash: [6, 4], pointRadius: 0 },
-          { label: `Base (${r.baseFt.toLocaleString()} ft)`, data: f.times.map(() => r.baseFt), borderColor: '#f87171', borderDash: [6, 4], pointRadius: 0 }
+          { label: 'Freezing Level (ft)', data: f.freezeFt, borderColor: pal.sky, backgroundColor: pal.sky === '#38bdf8' ? 'rgba(56,189,248,0.12)' : 'rgba(2,132,199,0.14)', fill: true, pointRadius: 0, tension: 0.3 },
+          { label: `Summit (${r.summitFt.toLocaleString()} ft)`, data: f.times.map(() => r.summitFt), borderColor: pal.emerald, borderDash: [6, 4], pointRadius: 0 },
+          { label: `Base (${r.baseFt.toLocaleString()} ft)`, data: f.times.map(() => r.baseFt), borderColor: pal.rose, borderDash: [6, 4], pointRadius: 0 }
         ]
       },
       options: {
@@ -1973,7 +2084,7 @@
         },
         plugins: {
           legend: { labels: { color: pal.legend, font: { size: 11 } } },
-          tooltip: { callbacks: makeSnowTooltipCallbacks(r.id, () => 'mid') }
+          tooltip: { ...pal.tooltip, callbacks: makeSnowTooltipCallbacks(r.id, () => 'mid') }
         }
       }
     });
@@ -2000,7 +2111,7 @@
       if (titleEl) titleEl.textContent = '72-Hour Snow Evolution (6-Hour Blocks)';
       if (subEl) subEl.textContent = 'Tracks fresh snow buffer, wind-packing, and melt-freeze crusts across Base, Mid-Mountain & Summit.';
       if (theadEl) {
-        theadEl.innerHTML = `<tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
+        theadEl.innerHTML = `<tr class="border-b border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300/70 uppercase tracking-wider text-[10px]">
           <th class="py-2 pr-3">Window</th>
           <th class="py-2 px-3">New / Fresh</th>
           <th class="py-2 px-3">Temp</th>
@@ -2027,9 +2138,9 @@
             </div>`
           : '<span class="text-slate-500">—</span>';
         const q = midB?.qualityScore ?? 0;
-        return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+        return `<tr class="hover:bg-slate-900/5 dark:hover:bg-white/10">
           <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(blk.rangeLabel)}${todBadge}</td>
-          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap"><span class="text-wu-blue dark:text-sky-400 font-bold">${m.snowIn ?? 0}"</span> <span class="text-slate-500 dark:text-slate-400">/ ${m.cumulativeFreshIn ?? 0}" fresh</span></td>
+          <td class="py-2.5 px-3 tabular-nums whitespace-nowrap"><span class="text-sky-700 dark:text-sky-300 font-bold">${m.snowIn ?? 0}"</span> <span class="text-slate-500 dark:text-slate-400">/ ${m.cumulativeFreshIn ?? 0}" fresh</span></td>
           <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${m.tempF ?? '—'}°F</td>
           <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${m.windMph ?? '—'} / ${m.gustMph ?? '—'} mph</td>
           <td class="py-2.5 px-3 tabular-nums whitespace-nowrap">${(m.freezeFt ?? 0).toLocaleString()} ft</td>
@@ -2041,7 +2152,7 @@
       if (titleEl) titleEl.textContent = '12-Hour Summary Windows';
       if (subEl) subEl.textContent = 'Aggregated 12-hour forecast slices with Base, Mid-Mountain & Summit snow-type classifications.';
       if (theadEl) {
-        theadEl.innerHTML = `<tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
+        theadEl.innerHTML = `<tr class="border-b border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300/70 uppercase tracking-wider text-[10px]">
           <th class="py-2 pr-3">Window</th>
           <th class="py-2 px-3">Snow (12h)</th>
           <th class="py-2 px-3">Avg Temp</th>
@@ -2066,9 +2177,9 @@
           ? `<div class="flex items-center gap-1 flex-wrap">${pill(winObj.snowTypes.base)}<span class="text-slate-400">/</span>${pill(winObj.snowTypes.mid)}<span class="text-slate-400">/</span>${pill(winObj.snowTypes.summit)}</div>`
           : `<span class="text-slate-500">—</span>`;
 
-        rows.push(`<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-          <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(f.times[i])} – ${escapeHtml(f.times[Math.min(71, i + 11)])}</td>
-          <td class="py-2.5 px-3 text-wu-blue dark:text-sky-400 font-bold tabular-nums">${s12.toFixed(1)} in</td>
+        rows.push(`<tr class="hover:bg-slate-900/5 dark:hover:bg-white/10">
+          <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(f.times[i])} – ${escapeHtml(f.times[Math.min(Math.max(0, f.times.length - 1), i + 11)])}</td>
+          <td class="py-2.5 px-3 text-sky-700 dark:text-sky-300 font-bold tabular-nums">${s12.toFixed(1)} in</td>
           <td class="py-2.5 px-3 tabular-nums">${avgT}°F</td>
           <td class="py-2.5 px-3 tabular-nums">${avgW} / ${maxW} mph</td>
           <td class="py-2.5 px-3 tabular-nums">${avgFr.toLocaleString()} ft</td>
@@ -2127,7 +2238,7 @@
         labels.push(`T-${steps - 1 - i}`);
         depths.push(Number((baseDepth + (st.depthIn - baseDepth) * frac).toFixed(1)));
         swes.push(Number((baseSwe + (st.sweIn - baseSwe) * frac).toFixed(1)));
-        temps.push(f.tempF[Math.min(71, Math.round(frac * 71))]);
+        temps.push(f.tempF[Math.min(Math.max(0, f.tempF.length - 1), Math.round(frac * Math.max(0, f.tempF.length - 1)))]);
       }
     }
 
@@ -2149,39 +2260,39 @@
       data: {
         labels,
         datasets: [
-          { label: 'Snow Depth (in)', data: depths, borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.12)', fill: true, tension: 0.3, pointRadius: 2.5, spanGaps: true, yAxisID: 'y' },
-          { label: 'SWE (in)', data: swes, borderColor: '#34d399', tension: 0.3, pointRadius: 2.5, spanGaps: true, yAxisID: 'y1' }
+          { label: 'Snow Depth (in)', data: depths, borderColor: pal.sky, backgroundColor: pal.sky === '#38bdf8' ? 'rgba(56,189,248,0.12)' : 'rgba(2,132,199,0.14)', fill: true, tension: 0.3, pointRadius: 2.5, spanGaps: true, yAxisID: 'y' },
+          { label: 'SWE (in)', data: swes, borderColor: pal.emerald, tension: 0.3, pointRadius: 2.5, spanGaps: true, yAxisID: 'y1' }
         ]
       },
       options: {
         responsive: true, maintainAspectRatio: false,
         scales: {
           x: { ticks: { color: pal.tick, maxTicksLimit: 10, font: { size: 10 } }, grid: { display: false } },
-          y: { position: 'left', ticks: { color: '#38bdf8', font: { size: 10 } }, grid: { color: pal.grid } },
-          y1: { position: 'right', ticks: { color: '#34d399', font: { size: 10 } }, grid: { drawOnChartArea: false } }
+          y: { position: 'left', ticks: { color: pal.sky, font: { size: 10 } }, grid: { color: pal.grid } },
+          y1: { position: 'right', ticks: { color: pal.emerald, font: { size: 10 } }, grid: { drawOnChartArea: false } }
         },
-        plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } } }
+        plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } }, tooltip: { ...pal.tooltip } }
       }
     });
 
     destroyChart('snotelTemp');
     charts.snotelTemp = new Chart(document.getElementById('snotelTempChart'), {
       type: 'line',
-      data: { labels, datasets: [{ label: 'Air Temp (°F)', data: temps, borderColor: '#38bdf8', tension: 0.3, pointRadius: 2, spanGaps: true }, { label: 'Freezing (32°F)', data: labels.map(() => 32), borderColor: '#f87171', borderDash: [5, 4], pointRadius: 0 }] },
-      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } }, y: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } } } }
+      data: { labels, datasets: [{ label: 'Air Temp (°F)', data: temps, borderColor: pal.sky, tension: 0.3, pointRadius: 2, spanGaps: true }, { label: 'Freezing (32°F)', data: labels.map(() => 32), borderColor: pal.rose, borderDash: [5, 4], pointRadius: 0 }] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } }, y: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } }, tooltip: { ...pal.tooltip } } }
     });
 
     destroyChart('snotelWind');
     charts.snotelWind = new Chart(document.getElementById('snotelWindChart'), {
       type: 'line',
-      data: { labels: windLabels, datasets: [{ label: 'Modeled Wind (mph)', data: winds, borderColor: '#fbbf24', backgroundColor: 'rgba(251,191,36,0.1)', fill: true, tension: 0.3, pointRadius: 1.5 }, { label: 'Transport (25 mph)', data: windLabels.map(() => 25), borderColor: '#f87171', borderDash: [5, 4], pointRadius: 0 }] },
-      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } }, y: { min: 0, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } } } }
+      data: { labels: windLabels, datasets: [{ label: 'Modeled Wind (mph)', data: winds, borderColor: pal.amber, backgroundColor: pal.sky === '#38bdf8' ? 'rgba(251,191,36,0.1)' : 'rgba(180,83,9,0.12)', fill: true, tension: 0.3, pointRadius: 1.5 }, { label: 'Transport (25 mph)', data: windLabels.map(() => 25), borderColor: pal.rose, borderDash: [5, 4], pointRadius: 0 }] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } }, y: { min: 0, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } }, tooltip: { ...pal.tooltip } } }
     });
 
     document.getElementById('snotel-network-tbody').innerHTML = state.resorts.map(r => {
       const s = state.snotelData[r.id];
       const den = s.densityPct ?? (s.depthIn > 0 ? Math.round((s.sweIn / s.depthIn) * 100) : 0);
-      return `<tr class="hover:bg-slate-900/5 dark:hover:bg-white/6 cursor-pointer ${r.id === state.snotelResortId ? 'bg-sky-500/10' : ''}" data-pick-snotel="${escapeHtml(r.id)}">
+      return `<tr class="hover:bg-slate-900/5 dark:hover:bg-white/10 cursor-pointer ${r.id === state.snotelResortId ? 'bg-sky-500/10' : ''}" data-pick-snotel="${escapeHtml(r.id)}">
         <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white">${escapeHtml(r.name)}</td>
         <td class="py-2.5 px-3">${escapeHtml(s.name)}</td>
         <td class="py-2.5 px-3 tabular-nums">${s.elevFt.toLocaleString()} ft</td>
@@ -2209,11 +2320,11 @@
         labels,
         datasets: [
           { label: 'Base Depth (in)', data: state.resorts.map(r => estimateDepthAtElev(r, r.baseFt)), backgroundColor: 'rgba(100,116,139,0.5)', borderRadius: 3 },
-          { label: `At ${elev.toLocaleString()} ft`, data: state.resorts.map(r => estimateDepthAtElev(r, elev)), backgroundColor: '#0068ad', borderRadius: 3 },
-          { label: 'Summit Depth (in)', data: state.resorts.map(r => estimateDepthAtElev(r, r.summitFt)), backgroundColor: 'rgba(5,150,105,0.75)', borderRadius: 3 }
+          { label: `At ${elev.toLocaleString()} ft`, data: state.resorts.map(r => estimateDepthAtElev(r, elev)), backgroundColor: pal.sky, borderRadius: 3 },
+          { label: 'Summit Depth (in)', data: state.resorts.map(r => estimateDepthAtElev(r, r.summitFt)), backgroundColor: pal.emerald, borderRadius: 3 }
         ]
       },
-      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } }, y: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } } } }
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } }, y: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } }, tooltip: { ...pal.tooltip } } }
     });
 
     destroyChart('elevRange');
@@ -2222,11 +2333,11 @@
       data: {
         labels,
         datasets: [
-          { label: 'Base to Summit (ft)', data: state.resorts.map(r => [r.baseFt, r.summitFt]), backgroundColor: state.resorts.map(r => elev >= r.baseFt && elev <= r.summitFt ? 'rgba(0,104,173,0.82)' : 'rgba(148,163,184,0.45)'), borderRadius: 5 },
-          { label: `Target (${elev.toLocaleString()} ft)`, type: 'line', data: state.resorts.map(() => elev), borderColor: '#d97706', borderDash: [5, 5], pointRadius: 0 }
+          { label: 'Base to Summit (ft)', data: state.resorts.map(r => [r.baseFt, r.summitFt]), backgroundColor: state.resorts.map(r => elev >= r.baseFt && elev <= r.summitFt ? pal.sky : 'rgba(148,163,184,0.45)'), borderRadius: 5 },
+          { label: `Target (${elev.toLocaleString()} ft)`, type: 'line', data: state.resorts.map(() => elev), borderColor: pal.amber, borderDash: [5, 5], pointRadius: 0 }
         ]
       },
-      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } }, y: { min: 2000, max: 7800, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } } } }
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } }, y: { min: 2000, max: 7800, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } }, tooltip: { ...pal.tooltip } } }
     });
 
     document.getElementById('elev-tbody').innerHTML = state.resorts.map(r => {
@@ -2235,13 +2346,13 @@
       const phase = temp <= 21 ? 'Blower / Dry' : temp <= 28 ? 'Dry Powder' : temp <= 31.5 ? 'Dense / Maritime' : 'Wet / Rain Risk';
       const fit = elev >= r.baseFt && elev <= r.summitFt
         ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/35 font-semibold">In Terrain</span>'
-        : elev < r.baseFt ? '<span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Below Base</span>' : '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">Above Summit</span>';
-      return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+        : elev < r.baseFt ? '<span class="px-2 py-0.5 rounded bg-slate-500/15 text-slate-700 dark:text-slate-300">Below Base</span>' : '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">Above Summit</span>';
+      return `<tr class="hover:bg-slate-900/5 dark:hover:bg-white/10">
         <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white">${escapeHtml(r.name)}</td>
         <td class="py-2.5 px-3 tabular-nums">${r.baseFt.toLocaleString()}–${r.summitFt.toLocaleString()} ft</td>
-        <td class="py-2.5 px-3 font-bold text-wu-blue dark:text-sky-400 tabular-nums">${depth} in</td>
+        <td class="py-2.5 px-3 font-bold text-sky-700 dark:text-sky-300 tabular-nums">${depth} in</td>
         <td class="py-2.5 px-3 tabular-nums">${temp}°F</td>
-        <td class="py-2.5 px-3 font-medium ${temp <= 28 ? 'text-wu-blue dark:text-sky-300' : temp <= 31.5 ? 'text-amber-700 dark:text-amber-300' : 'text-red-700 dark:text-red-300'}">${phase}</td>
+        <td class="py-2.5 px-3 font-medium ${temp <= 28 ? 'text-sky-700 dark:text-sky-300' : temp <= 31.5 ? 'text-amber-700 dark:text-amber-300' : 'text-red-700 dark:text-red-300'}">${phase}</td>
         <td class="py-2.5 pl-3 text-right">${fit}</td>
       </tr>`;
     }).join('');
@@ -2263,10 +2374,10 @@
     const snowLineFt = Math.max(0, freezeFt - 500);
 
     document.getElementById('lapse-kpis').innerHTML = `
-      <div class="wu-card rounded-xl p-3.5"><div class="text-[11px] text-slate-500 dark:text-slate-400">32°F Freezing Level</div><div class="text-xl font-bold text-amber-600 dark:text-amber-300 mt-1 tabular-nums">${freezeFt > 0 ? freezeFt.toLocaleString() + ' ft' : 'Surface'}</div></div>
-      <div class="wu-card rounded-xl p-3.5"><div class="text-[11px] text-slate-500 dark:text-slate-400">Est. Rain-Snow Line</div><div class="text-xl font-bold text-wu-blue dark:text-sky-400 mt-1 tabular-nums">${snowLineFt > 0 ? snowLineFt.toLocaleString() + ' ft' : 'Sea Level'}</div></div>
-      <div class="wu-card rounded-xl p-3.5"><div class="text-[11px] text-slate-500 dark:text-slate-400">Temp at 5,000 ft</div><div class="text-xl font-bold mt-1 tabular-nums ${tempAt(5000) <= 32 ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}">${tempAt(5000).toFixed(1)}°F</div></div>
-      <div class="wu-card rounded-xl p-3.5"><div class="text-[11px] text-slate-500 dark:text-slate-400">Temp at 7,000 ft</div><div class="text-xl font-bold mt-1 tabular-nums ${tempAt(7000) <= 32 ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}">${tempAt(7000).toFixed(1)}°F</div></div>
+      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">32°F Freezing Level</div><div class="text-xl font-bold text-amber-700 dark:text-amber-300 mt-1 tabular-nums">${freezeFt > 0 ? freezeFt.toLocaleString() + ' ft' : 'Surface'}</div></div>
+      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">Est. Rain-Snow Line</div><div class="text-xl font-bold text-sky-700 dark:text-sky-300 mt-1 tabular-nums">${snowLineFt > 0 ? snowLineFt.toLocaleString() + ' ft' : 'Sea Level'}</div></div>
+      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">Temp at 5,000 ft</div><div class="text-xl font-bold mt-1 tabular-nums ${tempAt(5000) <= 32 ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}">${tempAt(5000).toFixed(1)}°F</div></div>
+      <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">Temp at 7,000 ft</div><div class="text-xl font-bold mt-1 tabular-nums ${tempAt(7000) <= 32 ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}">${tempAt(7000).toFixed(1)}°F</div></div>
     `;
 
     const steps = []; for (let e = 0; e <= 8000; e += 500) steps.push(e);
@@ -2276,11 +2387,11 @@
       data: {
         labels: steps.map(e => `${(e / 1000).toFixed(1)}k ft`),
         datasets: [
-          { label: `Temp (${rate.toFixed(1)}°F/1k ft)`, data: steps.map(e => Number(tempAt(e).toFixed(1))), borderColor: '#0068ad', backgroundColor: 'rgba(0,104,173,0.1)', fill: true, tension: 0.1, pointRadius: 2.5 },
-          { label: 'Freezing (32°F)', data: steps.map(() => 32), borderColor: '#dc2626', borderDash: [6, 4], pointRadius: 0 }
+          { label: `Temp (${rate.toFixed(1)}°F/1k ft)`, data: steps.map(e => Number(tempAt(e).toFixed(1))), borderColor: pal.sky, backgroundColor: pal.sky === '#38bdf8' ? 'rgba(56,189,248,0.12)' : 'rgba(2,132,199,0.14)', fill: true, tension: 0.1, pointRadius: 2.5 },
+          { label: 'Freezing (32°F)', data: steps.map(() => 32), borderColor: pal.rose, borderDash: [6, 4], pointRadius: 0 }
         ]
       },
-      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } }, y: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } } } }
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } }, y: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } }, tooltip: { ...pal.tooltip } } }
     });
 
     destroyChart('lapseResorts');
@@ -2290,11 +2401,11 @@
         labels: state.resorts.map(r => r.shortName),
         datasets: [
           { label: 'Base–Summit (ft)', data: state.resorts.map(r => [r.baseFt, r.summitFt]), backgroundColor: state.resorts.map(r => snowLineFt <= r.baseFt ? 'rgba(5,150,105,0.75)' : snowLineFt <= r.summitFt ? 'rgba(217,119,6,0.75)' : 'rgba(220,38,38,0.75)'), borderRadius: 5 },
-          { label: '32°F Freeze', type: 'line', data: state.resorts.map(() => Math.max(0, freezeFt)), borderColor: '#dc2626', borderDash: [5, 4], pointRadius: 0 },
-          { label: 'Rain-Snow Line', type: 'line', data: state.resorts.map(() => snowLineFt), borderColor: '#0068ad', borderDash: [4, 4], pointRadius: 0 }
+          { label: '32°F Freeze', type: 'line', data: state.resorts.map(() => Math.max(0, freezeFt)), borderColor: pal.rose, borderDash: [5, 4], pointRadius: 0 },
+          { label: 'Rain-Snow Line', type: 'line', data: state.resorts.map(() => snowLineFt), borderColor: pal.sky, borderDash: [4, 4], pointRadius: 0 }
         ]
       },
-      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } }, y: { min: 1500, max: 7800, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } } } }
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } }, y: { min: 1500, max: 7800, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } }, tooltip: { ...pal.tooltip } } }
     });
 
     document.getElementById('lapse-tbody').innerHTML = state.resorts.map(r => {
@@ -2305,7 +2416,7 @@
         : snowLineFt <= mid ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 font-semibold">Base Wet</span>'
         : snowLineFt < r.summitFt ? '<span class="px-2 py-0.5 rounded bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300 font-semibold">Upper Only</span>'
         : '<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-300 font-semibold">Rain to Top</span>';
-      return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+      return `<tr class="hover:bg-slate-900/5 dark:hover:bg-white/10">
         <td class="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white">${escapeHtml(r.name)}</td>
         <td class="py-2.5 px-3 tabular-nums">${tb.toFixed(1)}°F</td>
         <td class="py-2.5 px-3 tabular-nums">${tm.toFixed(1)}°F</td>
@@ -2343,28 +2454,28 @@
       const updLabel = ps.updated ? formatPublishedTime(ps.updated) : '';
       const passMeta = [ps.condition, [tempLabel, elevLabel].filter(Boolean).join(' '), updLabel].filter(Boolean).join(' · ');
 
-      return `<article class="wu-card rounded-xl p-4 sm:p-5 space-y-3">
+      return `<article class="wu-card p-4 sm:p-5 space-y-3">
         <div class="flex items-start justify-between gap-2">
           <div>
             <h3 class="text-base font-bold text-slate-900 dark:text-white">${escapeHtml(r.name)}</h3>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400">NWAC Zone: <span class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(avy.zoneName || r.nwacZone)}</span>${publishedLabel ? ` · ${escapeHtml(publishedLabel)}` : ''}</p>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300/75">NWAC Zone: <span class="font-medium text-slate-800 dark:text-slate-200">${escapeHtml(avy.zoneName || r.nwacZone)}</span>${publishedLabel ? ` · ${escapeHtml(publishedLabel)}` : ''}</p>
           </div>
-          <a href="${escapeHtml(avy.url || r.nwacUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-blue-50 dark:bg-sky-500/15 border border-blue-200 dark:border-sky-400/35 text-wu-blue dark:text-sky-300 inline-flex items-center gap-1 shrink-0">NWAC <i data-lucide="external-link" class="w-3 h-3"></i></a>
+          <a href="${escapeHtml(avy.url || r.nwacUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-800 dark:text-sky-200 inline-flex items-center gap-1 shrink-0">NWAC <i data-lucide="external-link" class="w-3 h-3"></i></a>
         </div>
         <div class="grid grid-cols-3 gap-2 text-center text-[11px]">
-          <div class="rounded-md border p-2 ${u.cls}"><div class="text-[10px] uppercase opacity-80">Above TL</div><div class="font-bold mt-0.5">${u.short}</div></div>
-          <div class="rounded-md border p-2 ${md.cls}"><div class="text-[10px] uppercase opacity-80">Near TL</div><div class="font-bold mt-0.5">${md.short}</div></div>
-          <div class="rounded-md border p-2 ${lw.cls}"><div class="text-[10px] uppercase opacity-80">Below TL</div><div class="font-bold mt-0.5">${lw.short}</div></div>
+          <div class="rounded-xl border p-2 ${u.cls}"><div class="text-[10px] uppercase opacity-80">Above TL</div><div class="font-bold mt-0.5">${u.short}</div></div>
+          <div class="rounded-xl border p-2 ${md.cls}"><div class="text-[10px] uppercase opacity-80">Near TL</div><div class="font-bold mt-0.5">${md.short}</div></div>
+          <div class="rounded-xl border p-2 ${lw.cls}"><div class="text-[10px] uppercase opacity-80">Below TL</div><div class="font-bold mt-0.5">${lw.short}</div></div>
         </div>
         ${problemsHtml}
-        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${escapeHtml(avy.note)}</p>
-        <div class="wu-subcard rounded-lg p-3 space-y-1 text-xs">
+        <p class="text-xs text-slate-700 dark:text-slate-200/85 leading-relaxed">${escapeHtml(avy.note)}</p>
+        <div class="wu-subcard p-3 space-y-1 text-xs">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <span class="font-bold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1.5"><i data-lucide="car-front" class="w-3.5 h-3.5"></i> ${escapeHtml(ps.passName || r.passName)} ${passBadge}</span>
-            <a href="${escapeHtml(ps.passUrl || r.passUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-wu-blue dark:text-sky-400 hover:underline inline-flex items-center gap-0.5">Live Pass <i data-lucide="external-link" class="w-3 h-3"></i></a>
+            <a href="${escapeHtml(ps.passUrl || r.passUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:underline inline-flex items-center gap-0.5">Live Pass <i data-lucide="external-link" class="w-3 h-3"></i></a>
           </div>
           <div class="text-slate-800 dark:text-slate-200 font-medium">${escapeHtml(ps.status)}</div>
-          <div class="text-slate-500 dark:text-slate-400 text-[11px]">${escapeHtml(passMeta)}</div>
+          <div class="text-slate-600 dark:text-slate-300/75 text-[11px]">${escapeHtml(passMeta)}</div>
         </div>
       </article>`;
     }).join('');
@@ -2453,11 +2564,11 @@
       data: {
         labels: ev.results.map(x => x.name),
         datasets: [
-          { label: 'Backtest Score', data: ev.results.map(x => x.score), backgroundColor: ev.results.map(x => x.correct ? 'rgba(52,211,153,0.82)' : 'rgba(248,113,113,0.82)'), borderRadius: 5 },
-          { label: `Threshold (${state.btThreshold})`, type: 'line', data: ev.results.map(() => state.btThreshold), borderColor: '#fbbf24', borderDash: [6, 4], pointRadius: 0 }
+          { label: 'Backtest Score', data: ev.results.map(x => x.score), backgroundColor: ev.results.map(x => x.correct ? (pal.emerald === '#34d399' ? 'rgba(52,211,153,0.82)' : 'rgba(4,120,87,0.8)') : (pal.rose === '#fb7185' ? 'rgba(248,113,113,0.82)' : 'rgba(225,29,72,0.8)')), borderRadius: 5 },
+          { label: `Threshold (${state.btThreshold})`, type: 'line', data: ev.results.map(() => state.btThreshold), borderColor: pal.amber, borderDash: [6, 4], pointRadius: 0 }
         ]
       },
-      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 9 } }, grid: { display: false } }, y: { min: 0, max: 100, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } } } }
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 9 } }, grid: { display: false } }, y: { min: 0, max: 100, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } }, tooltip: { ...pal.tooltip } } }
     });
 
     const regimes = ['Cold Inland Powder', 'Maritime Cascade Concrete', 'Atmospheric River Trap', 'Freeze-Thaw Spring Corn'];
@@ -2468,11 +2579,11 @@
     destroyChart('btRegime');
     charts.btRegime = new Chart(document.getElementById('btRegimeChart'), {
       type: 'bar',
-      data: { labels: regimes, datasets: [{ label: 'Mean Score', data: regAvg, backgroundColor: ['#38bdf8', '#2dd4bf', '#f87171', '#fbbf24'], borderRadius: 5 }] },
-      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } }, y: { min: 0, max: 100, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { display: false } } }
+      data: { labels: regimes, datasets: [{ label: 'Mean Score', data: regAvg, backgroundColor: [pal.sky, pal.teal, pal.rose, pal.amber], borderRadius: 5 }] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } }, y: { min: 0, max: 100, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { display: false }, tooltip: { ...pal.tooltip } } }
     });
 
-    document.getElementById('bt-tbody').innerHTML = ev.results.map(x => `<tr class="hover:bg-slate-900/5 dark:hover:bg-white/6">
+    document.getElementById('bt-tbody').innerHTML = ev.results.map(x => `<tr class="hover:bg-slate-900/5 dark:hover:bg-white/10">
       <td class="py-2.5 pr-3"><div class="font-semibold text-slate-900 dark:text-white">${escapeHtml(x.name)}</div><div class="text-[10px] text-slate-500 dark:text-slate-400">${escapeHtml(x.resortName)}</div></td>
       <td class="py-2.5 px-3">${escapeHtml(x.regime)}</td>
       <td class="py-2.5 px-3 font-semibold text-sky-700 dark:text-sky-300 tabular-nums">${x.snow72} in</td>
@@ -2492,38 +2603,43 @@
     }
     const c = document.getElementById('alerts-list');
     if (state.alerts.length === 0) {
-      c.innerHTML = `<div class="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-300 dark:border-slate-700 rounded-lg">No rules saved yet. Add one on the left or click Restore Defaults.</div>`;
+      c.innerHTML = `<div class="text-center py-8 text-xs text-slate-600 dark:text-slate-300/75 border border-dashed border-slate-900/15 dark:border-white/15 rounded-2xl">No rules saved yet. Add one on the left or click Restore Defaults.</div>`;
       return;
     }
     c.innerHTML = state.alerts.map(rule => {
       const matches = alertEval.perRule[rule.id] || [];
       const targetName = rule.resortId === 'all' ? 'All 8 Resorts' : (state.resorts.find(r => r.id === rule.resortId)?.name || rule.resortId);
       const badge = !rule.enabled
-        ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-semibold">Paused</span>'
+        ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-700 dark:text-slate-300 font-semibold">Paused</span>'
         : matches.length > 0
           ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 font-bold">Triggered (${matches.length})</span>`
-          : '<span class="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-sky-500/20 dark:text-sky-300 font-semibold">Watching</span>';
-      return `<div class="wu-subcard rounded-lg p-4 space-y-2">
+          : '<span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-800 dark:text-sky-300 font-semibold">Watching</span>';
+      return `<div class="wu-subcard p-4 space-y-2">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div class="flex items-center gap-2 flex-wrap"><h3 class="text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(rule.name)}</h3>${badge}</div>
-            <p class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">${escapeHtml(targetName)} · ≥ ${rule.minSnow72}" snow · ≤ ${rule.maxWind} mph wind · ≤ ${Number(rule.maxFreezeFt).toLocaleString()} ft freeze · ≤ ${DANGER_META[rule.maxAvy]?.short || rule.maxAvy}</p>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300/75 mt-0.5">${escapeHtml(targetName)} · ≥ ${rule.minSnow72}" snow · ≤ ${rule.maxWind} mph wind · ≤ ${Number(rule.maxFreezeFt).toLocaleString()} ft freeze · ≤ ${DANGER_META[rule.maxAvy]?.short || rule.maxAvy}</p>
           </div>
           <div class="flex items-center gap-1.5">
-            <button type="button" data-toggle-alert="${escapeHtml(rule.id)}" class="text-[11px] font-semibold px-2.5 py-1 rounded border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800">${rule.enabled ? 'Pause' : 'Enable'}</button>
+            <button type="button" data-toggle-alert="${escapeHtml(rule.id)}" class="text-[11px] font-semibold px-2.5 py-1 rounded-full border border-slate-900/15 dark:border-white/20 hover:bg-slate-900/5 dark:hover:bg-white/10">${rule.enabled ? 'Pause' : 'Enable'}</button>
             ${state.confirmDeleteId === rule.id
-              ? `<button type="button" data-confirm-del="${escapeHtml(rule.id)}" class="text-[11px] font-bold px-2.5 py-1 rounded bg-red-600 text-white">Confirm</button><button type="button" data-cancel-del="${escapeHtml(rule.id)}" class="text-[11px] px-2 py-1 rounded border border-slate-300 dark:border-slate-600">Cancel</button>`
-              : `<button type="button" data-del-alert="${escapeHtml(rule.id)}" class="text-[11px] font-semibold px-2.5 py-1 rounded border border-red-300 dark:border-red-500/40 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/15">Delete</button>`}
+              ? `<button type="button" data-confirm-del="${escapeHtml(rule.id)}" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-red-600 text-white">Confirm</button><button type="button" data-cancel-del="${escapeHtml(rule.id)}" class="text-[11px] px-2.5 py-1 rounded-full border border-slate-900/15 dark:border-white/20">Cancel</button>`
+              : `<button type="button" data-del-alert="${escapeHtml(rule.id)}" class="text-[11px] font-semibold px-2.5 py-1 rounded-full border border-red-400/40 text-red-700 dark:text-red-300 hover:bg-red-500/10">Delete</button>`}
           </div>
         </div>
-        ${rule.enabled && matches.length > 0 ? `<div class="flex flex-wrap gap-1.5">${matches.map(m => `<button type="button" data-jump-resort="${escapeHtml(m.resort.id)}" class="text-[11px] font-medium px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-200">${escapeHtml(m.resort.name)}: ${m.totalSnow72}" · ${m.avgWindMph} mph</button>`).join('')}</div>` : ''}
+        ${rule.enabled && matches.length > 0 ? `<div class="flex flex-wrap gap-1.5">${matches.map(m => `<button type="button" data-jump-resort="${escapeHtml(m.resort.id)}" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-900 dark:text-emerald-200">${escapeHtml(m.resort.name)}: ${m.totalSnow72}" · peak ${m.maxWindMph} mph</button>`).join('')}</div>` : ''}
       </div>`;
     }).join('');
     c.querySelectorAll('[data-toggle-alert]').forEach(b => b.addEventListener('click', () => { const t = state.alerts.find(a => a.id === b.getAttribute('data-toggle-alert')); if (t) { t.enabled = !t.enabled; safeSet(STORAGE_KEY_ALERTS, JSON.stringify(state.alerts)); renderAll(); } }));
     c.querySelectorAll('[data-del-alert]').forEach(b => b.addEventListener('click', () => { state.confirmDeleteId = b.getAttribute('data-del-alert'); renderAll(); }));
     c.querySelectorAll('[data-cancel-del]').forEach(b => b.addEventListener('click', () => { state.confirmDeleteId = null; renderAll(); }));
     c.querySelectorAll('[data-confirm-del]').forEach(b => b.addEventListener('click', () => { state.alerts = state.alerts.filter(a => a.id !== b.getAttribute('data-confirm-del')); state.confirmDeleteId = null; safeSet(STORAGE_KEY_ALERTS, JSON.stringify(state.alerts)); showToast('Alert deleted.'); renderAll(); }));
-    c.querySelectorAll('[data-jump-resort]').forEach(b => b.addEventListener('click', () => { state.selectedResortId = b.getAttribute('data-jump-resort'); switchTab('deepdive'); }));
+    c.querySelectorAll('[data-jump-resort]').forEach(b => b.addEventListener('click', () => {
+      state.selectedResortId = b.getAttribute('data-jump-resort');
+      state.snotelResortId = state.selectedResortId;
+      switchTab('deepdive');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }));
   }
 
   function switchTab(tabName) {
@@ -2560,18 +2676,37 @@
       showToast('Backend API unreachable — displaying built-in snapshot.', 'warn');
     } finally {
       btn.disabled = false;
-      lbl.textContent = 'Refresh Feeds';
+      lbl.textContent = 'Refresh';
       renderAll();
     }
   }
 
   function bindEvents() {
     document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.getAttribute('data-tab'))));
-    document.getElementById('theme-toggle-btn').addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
+    document.querySelectorAll('.theme-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyTheme(btn.getAttribute('data-theme-mode'), { persist: true, rerender: true });
+      });
+    });
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSystemThemeChange = (e) => {
+        const saved = safeGet(STORAGE_KEY_THEME);
+        if (saved === 'light' || saved === 'dark') return;
+        applyTheme(e.matches ? 'dark' : 'light', { persist: false, rerender: true });
+      };
+      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onSystemThemeChange);
+      else if (typeof mq.addListener === 'function') mq.addListener(onSystemThemeChange);
+    }
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY_THEME) {
+        applyTheme(resolveStoredTheme(), { persist: false, rerender: true });
+      }
+    });
     document.getElementById('refresh-btn').addEventListener('click', () => fetchLiveDashboard(true));
     document.getElementById('view-alerts-btn').addEventListener('click', () => switchTab('alerts'));
     document.getElementById('open-backtest-btn').addEventListener('click', () => switchTab('backtest'));
-    document.getElementById('quick-resort-select').addEventListener('change', e => { state.selectedResortId = e.target.value; renderAll(); });
+    document.getElementById('quick-resort-select').addEventListener('change', e => { state.selectedResortId = e.target.value; state.snotelResortId = state.selectedResortId; renderAll(); });
     document.getElementById('sort-select').addEventListener('change', e => { state.sortBy = e.target.value; renderAll(); });
 
     document.querySelectorAll('.band-window-btn').forEach(b => {
@@ -2588,7 +2723,7 @@
         const best = sorted.toSorted((a, b2) => b2.composite - a.composite)[0];
         const active = sorted.find(x => x.resort.id === state.selectedResortId) || best;
         if (active) renderAppleHourlyStrip(active);
-        if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+        hydrateIcons();
       });
     });
 
@@ -2598,7 +2733,7 @@
         const sorted = getSortedMetrics();
         const m = sorted.find(x => x.resort.id === state.selectedResortId) || sorted[0];
         if (m) renderDeepDiveConditionsSheet(m);
-        if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+        hydrateIcons();
       });
     });
 
@@ -2608,7 +2743,7 @@
         const sorted = getSortedMetrics();
         const m = sorted.find(x => x.resort.id === state.selectedResortId) || sorted[0];
         if (m) renderDeepDiveConditionsSheet(m);
-        if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+        hydrateIcons();
       });
     });
 
@@ -2616,6 +2751,7 @@
       b.addEventListener('click', () => {
         state.deepdiveTableMode = b.getAttribute('data-dd-mode');
         renderDeepDive(getSortedMetrics());
+        hydrateIcons();
       });
     });
 
@@ -2643,7 +2779,12 @@
 
     document.getElementById('trip-day-select').addEventListener('change', e => {
       state.tripDayDate = e.target.value;
-      renderTripDayCard(getSortedMetrics());
+      const sorted = getSortedMetrics();
+      const best = sorted.toSorted((a, b) => b.composite - a.composite)[0];
+      const active = sorted.find(x => x.resort.id === state.selectedResortId) || best;
+      if (active) renderApple7DayList(active);
+      renderTripDayCard(sorted);
+      hydrateIcons();
     });
     ['trip-slot-1', 'trip-slot-2', 'trip-slot-3'].forEach((id, i) => {
       document.getElementById(id).addEventListener('change', e => {
@@ -2652,7 +2793,7 @@
       });
     });
 
-    document.getElementById('deepdive-resort-select').addEventListener('change', e => { state.selectedResortId = e.target.value; renderAll(); });
+    document.getElementById('deepdive-resort-select').addEventListener('change', e => { state.selectedResortId = e.target.value; state.snotelResortId = state.selectedResortId; renderAll(); });
     document.getElementById('snotel-resort-select').addEventListener('change', e => { state.snotelResortId = e.target.value; renderSnotel(); });
     document.querySelectorAll('.snotel-range-btn').forEach(b => b.addEventListener('click', () => { state.snotelRange = b.getAttribute('data-snotel-range'); renderSnotel(); }));
     document.getElementById('elev-slider').addEventListener('input', e => { state.targetElevFt = Number(e.target.value); renderElevation(); });
