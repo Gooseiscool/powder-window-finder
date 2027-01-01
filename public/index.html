@@ -42,7 +42,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="/styles.css?v=5" />
+  <link rel="stylesheet" href="/styles.css?v=6" />
 </head>
 <body class="min-h-screen antialiased" data-sky="clear">
 
@@ -295,7 +295,7 @@
       </div>
 
       <!-- Scoring Model Weights Strip -->
-      <div class="wu-card p-4 sm:p-5">
+      <div id="scoring-model-card" class="wu-card p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2">
             <i data-lucide="sliders" class="w-4 h-4 text-sky-700 dark:text-sky-300"></i>
@@ -303,7 +303,7 @@
             <span class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">Live weights sync across Overview &amp; Backtest</span>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
-            <select id="sort-select" class="text-xs rounded-full bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-800 dark:text-slate-100 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400">
+            <select id="sort-select" class="text-base sm:text-xs rounded-full bg-white/75 dark:bg-white/10 border border-slate-900/15 dark:border-white/15 text-slate-800 dark:text-slate-100 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400">
               <option value="score">Sort: Powder Score</option>
               <option value="snow72">Sort: 72h New Snow (in)</option>
               <option value="base">Sort: Est. Base Depth (in)</option>
@@ -324,28 +324,28 @@
               <span class="font-medium text-slate-700 dark:text-slate-200">Snowfall (24–72h)</span>
               <span id="w-snow-lbl" class="font-bold text-sky-700 dark:text-sky-300 tabular-nums">40%</span>
             </div>
-            <input id="w-snow" type="range" min="10" max="70" value="40" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="w-snow" type="range" min="10" max="70" value="40" class="w-full aw-range cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
               <span class="font-medium text-slate-700 dark:text-slate-200">Freeze / Rain-Line Risk</span>
               <span id="w-freeze-lbl" class="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">25%</span>
             </div>
-            <input id="w-freeze" type="range" min="5" max="50" value="25" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="w-freeze" type="range" min="5" max="50" value="25" class="w-full aw-range cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
               <span class="font-medium text-slate-700 dark:text-slate-200">Wind &amp; Exposure</span>
               <span id="w-wind-lbl" class="font-bold text-amber-700 dark:text-amber-300 tabular-nums">20%</span>
             </div>
-            <input id="w-wind" type="range" min="5" max="40" value="20" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="w-wind" type="range" min="5" max="40" value="20" class="w-full aw-range cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
               <span class="font-medium text-slate-700 dark:text-slate-200">Temp &amp; Snow Quality</span>
               <span id="w-temp-lbl" class="font-bold text-cyan-700 dark:text-cyan-300 tabular-nums">15%</span>
             </div>
-            <input id="w-temp" type="range" min="5" max="40" value="15" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="w-temp" type="range" min="5" max="40" value="15" class="w-full aw-range cursor-pointer" />
           </div>
         </div>
       </div>
@@ -601,7 +601,7 @@
           </div>
         </div>
         <div class="space-y-1.5">
-          <input id="elev-slider" type="range" min="2500" max="7500" step="100" value="4800" class="w-full h-2 rounded-lg cursor-pointer" />
+          <input id="elev-slider" type="range" min="2500" max="7500" step="100" value="4800" class="w-full aw-range cursor-pointer" />
           <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-300/70 tabular-nums">
             <span>2,500 ft (Snoqualmie East)</span>
             <span>4,500 ft (Mid-Cascade Passes)</span>
@@ -670,21 +670,21 @@
               <span class="font-medium text-slate-700 dark:text-slate-200">Reference / Surface Temp</span>
               <span id="lapse-temp-val" class="font-bold text-sky-700 dark:text-sky-300 tabular-nums">36.0°F</span>
             </div>
-            <input id="lapse-temp-slider" type="range" min="10" max="58" step="0.5" value="36" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="lapse-temp-slider" type="range" min="10" max="58" step="0.5" value="36" class="w-full aw-range cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
               <span class="font-medium text-slate-700 dark:text-slate-200">Reference Elevation</span>
               <span id="lapse-elev-val" class="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">2,000 ft</span>
             </div>
-            <input id="lapse-elev-slider" type="range" min="0" max="5500" step="100" value="2000" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="lapse-elev-slider" type="range" min="0" max="5500" step="100" value="2000" class="w-full aw-range cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
               <span class="font-medium text-slate-700 dark:text-slate-200">Adiabatic Lapse Rate</span>
               <span id="lapse-rate-val" class="font-bold text-amber-700 dark:text-amber-300 tabular-nums">3.5°F / 1k ft</span>
             </div>
-            <input id="lapse-rate-slider" type="range" min="2.0" max="6.0" step="0.1" value="3.5" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="lapse-rate-slider" type="range" min="2.0" max="6.0" step="0.1" value="3.5" class="w-full aw-range cursor-pointer" />
           </div>
         </div>
       </div>
@@ -785,7 +785,7 @@
           </div>
           <div class="flex items-center gap-3 text-xs">
             <span class="text-slate-700 dark:text-slate-200 font-medium">Go Threshold:</span>
-            <input id="bt-thresh-slider" type="range" min="40" max="85" step="1" value="62" class="w-32 h-1.5 rounded-lg cursor-pointer" />
+            <input id="bt-thresh-slider" type="range" min="40" max="85" step="1" value="62" class="w-32 aw-range cursor-pointer" />
             <span id="bt-thresh-val" class="font-bold text-sky-700 dark:text-sky-300 tabular-nums w-6">62</span>
           </div>
         </div>
@@ -796,28 +796,28 @@
               <span class="font-medium text-slate-700 dark:text-slate-200">Snowfall Weight</span>
               <span id="bt-w-snow-lbl" class="font-bold text-sky-700 dark:text-sky-300 tabular-nums">40%</span>
             </div>
-            <input id="bt-w-snow" type="range" min="5" max="75" value="40" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="bt-w-snow" type="range" min="5" max="75" value="40" class="w-full aw-range cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
               <span class="font-medium text-slate-700 dark:text-slate-200">Freeze/Rain Weight</span>
               <span id="bt-w-freeze-lbl" class="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">25%</span>
             </div>
-            <input id="bt-w-freeze" type="range" min="5" max="60" value="25" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="bt-w-freeze" type="range" min="5" max="60" value="25" class="w-full aw-range cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
               <span class="font-medium text-slate-700 dark:text-slate-200">Wind Weight</span>
               <span id="bt-w-wind-lbl" class="font-bold text-amber-700 dark:text-amber-300 tabular-nums">20%</span>
             </div>
-            <input id="bt-w-wind" type="range" min="5" max="60" value="20" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="bt-w-wind" type="range" min="5" max="60" value="20" class="w-full aw-range cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
               <span class="font-medium text-slate-700 dark:text-slate-200">Temp Quality Weight</span>
               <span id="bt-w-temp-lbl" class="font-bold text-cyan-700 dark:text-cyan-300 tabular-nums">15%</span>
             </div>
-            <input id="bt-w-temp" type="range" min="5" max="50" value="15" class="w-full h-1.5 rounded-lg cursor-pointer" />
+            <input id="bt-w-temp" type="range" min="5" max="50" value="15" class="w-full aw-range cursor-pointer" />
           </div>
         </div>
         <div id="bt-tune-status" class="hidden text-xs rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-900 dark:text-emerald-200 px-3.5 py-2.5"></div>
@@ -938,6 +938,6 @@
     <div>Backcountry travel carries avalanche risk. Verify <a href="https://nwac.us/forecasts/avalanche" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-300 hover:underline font-medium">nwac.us</a> &amp; <a href="https://wsdot.com/travel/real-time/mountainpasses/" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-300 hover:underline font-medium">wsdot.com</a> before departing.</div>
   </footer>
 
-  <script nonce="__CSP_NONCE__" src="/app.js?v=6" defer></script>
+  <script nonce="__CSP_NONCE__" src="/app.js?v=7" defer></script>
 </body>
 </html>

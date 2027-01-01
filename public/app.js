@@ -864,12 +864,54 @@
     if (charts[key]) { charts[key].destroy(); charts[key] = null; }
   }
 
+  function preserveViewportAnchor(anchorEl, fn) {
+    if (!anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') {
+      fn();
+      return;
+    }
+    const beforeTop = anchorEl.getBoundingClientRect().top;
+    fn();
+    const afterTop = anchorEl.getBoundingClientRect().top;
+    const delta = afterTop - beforeTop;
+    if (Math.abs(delta) >= 0.5) {
+      window.scrollBy(0, delta);
+    }
+  }
+
+  function upsertChart(key, canvasId, config) {
+    const canvasEl = document.getElementById(canvasId);
+    if (!canvasEl) return;
+    const themeKey = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    const existing = charts[key];
+    if (
+      existing &&
+      existing.canvas === canvasEl &&
+      existing.config.type === config.type &&
+      existing._pwfTheme === themeKey &&
+      existing.data.datasets.length === config.data.datasets.length
+    ) {
+      existing.data.labels = config.data.labels;
+      config.data.datasets.forEach((ds, i) => {
+        const target = existing.data.datasets[i];
+        target.data = ds.data;
+        target.label = ds.label;
+        target.backgroundColor = ds.backgroundColor;
+        target.borderColor = ds.borderColor;
+      });
+      existing.update('none');
+      return;
+    }
+    destroyChart(key);
+    charts[key] = new Chart(canvasEl, config);
+    charts[key]._pwfTheme = themeKey;
+  }
+
   function syncWeightSlidersUI() {
     const nw = normWeights(state.weights);
     ['snow', 'freeze', 'wind', 'temp'].forEach(k => {
       const el = document.getElementById(`w-${k}`);
       const lb = document.getElementById(`w-${k}-lbl`);
-      if (el) el.value = Math.round(state.weights[k]);
+      if (el && el !== document.activeElement) el.value = Math.round(state.weights[k]);
       if (lb) lb.textContent = `${Math.round(nw[k] * 100)}%`;
     });
   }
@@ -1186,14 +1228,14 @@
           <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Powder Score
         </div>
         <div>
-          <div class="text-3xl font-light tabular-nums text-slate-900 dark:text-white leading-none">${active.composite}</div>
-          <div class="text-sm font-semibold mt-1 ${sc.text}">${sc.label}</div>
+          <div id="bento-score-val" class="text-3xl font-light tabular-nums text-slate-900 dark:text-white leading-none">${active.composite}</div>
+          <div id="bento-score-label" class="text-sm font-semibold mt-1 ${sc.text}">${sc.label}</div>
         </div>
         <div class="space-y-1.5">
           <div class="aw-score-track">
-            <span class="aw-score-dot" style="left:${Math.max(4, Math.min(96, active.composite))}%"></span>
+            <span id="bento-score-dot" class="aw-score-dot" style="left:${Math.max(4, Math.min(96, active.composite))}%"></span>
           </div>
-          <div class="text-[11px] text-slate-600 dark:text-slate-300/75 truncate">Peak 6h: ${escapeHtml(active.peakWindowLabel)}</div>
+          <div id="bento-score-peak" class="text-[11px] text-slate-600 dark:text-slate-300/75 truncate">Peak 6h: ${escapeHtml(active.peakWindowLabel)}</div>
         </div>
       </div>
 
@@ -1338,7 +1380,9 @@
     }
     qSel.value = state.selectedResortId;
 
-    document.getElementById('station-ticker').innerHTML = sorted.map(m => {
+    const tickerEl = document.getElementById('station-ticker');
+    const prevTickerScroll = tickerEl.scrollLeft;
+    tickerEl.innerHTML = sorted.map(m => {
       const c = m.composite >= 78 ? 'text-emerald-700 dark:text-emerald-300' : m.composite >= 62 ? 'text-sky-700 dark:text-sky-300' : 'text-amber-700 dark:text-amber-300';
       const active = m.resort.id === state.selectedResortId
         ? 'bg-white/95 dark:bg-white/20 border-slate-900/15 dark:border-white/30 text-slate-900 dark:text-white shadow-sm'
@@ -1350,6 +1394,7 @@
         <span class="font-bold tabular-nums ${c}">${m.composite}</span>
       </button>`;
     }).join('');
+    tickerEl.scrollLeft = prevTickerScroll;
     document.querySelectorAll('[data-ticker-id]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.selectedResortId = btn.getAttribute('data-ticker-id');
@@ -1357,6 +1402,20 @@
         renderAll();
       });
     });
+  }
+
+  function computeTripDayScore(resort, m, dayRec, nw) {
+    const highF = dayRec ? dayRec.highF : Math.round(m.avgTempF + 4);
+    const lowF = dayRec ? dayRec.lowF : Math.round(m.avgTempF - 6);
+    const wind = dayRec ? dayRec.windMph : Math.round(m.avgWindMph);
+    const snow = dayRec ? dayRec.snowIn : Number((m.totalSnow72 / 3).toFixed(1));
+    const freeze = dayRec ? dayRec.freezeFt : m.avgFreezeFt;
+    return Math.round(
+      scoreSnow(snow * 2.5) * nw.snow +
+      scoreFreezeRisk(resort, [freeze]) * nw.freeze +
+      scoreWind([wind, dayRec ? dayRec.gustMph : wind + 6]) * nw.wind +
+      scoreTemp([(highF + lowF) / 2]) * nw.temp
+    );
   }
 
   function renderTripDayCard(sorted) {
@@ -1409,12 +1468,7 @@
       const freeze = dayRec ? dayRec.freezeFt : m.avgFreezeFt;
       const cond = snow >= 4 ? 'Fresh snowfall' : snow >= 1.5 ? 'Light snow' : (dayRec?.rainIn >= 0.08 ? 'Rain / mix' : 'Partly sunny / dry');
 
-      const dayScore = Math.round(
-        scoreSnow(snow * 2.5) * nw.snow +
-        scoreFreezeRisk(r, [freeze]) * nw.freeze +
-        scoreWind([wind, dayRec ? dayRec.gustMph : wind + 6]) * nw.wind +
-        scoreTemp([(highF + lowF) / 2]) * nw.temp
-      );
+      const dayScore = computeTripDayScore(r, m, dayRec, nw);
       const sc = scoreColor(dayScore);
       const eb = state.elevationBands[rid];
       const dayTypes = dayRec?.snowTypes || {
@@ -1445,7 +1499,7 @@
               <p class="text-[11px] text-slate-600 dark:text-slate-300/75">${escapeHtml(cond)} · ${escapeHtml(r.liftsTotal)} lifts</p>
             </div>
             <div class="text-right shrink-0">
-              <span class="text-xl font-bold tabular-nums ${sc.text}">${dayScore}</span>
+              <span data-trip-score-slot="${slotIdx}" class="text-xl font-bold tabular-nums ${sc.text}">${dayScore}</span>
               <span class="block text-[9px] uppercase font-semibold text-slate-500 dark:text-slate-400">score</span>
             </div>
           </div>
@@ -1641,6 +1695,11 @@
 
     renderTripDayCard(sorted);
 
+    renderOverviewResortGrid(sorted, alertEval);
+    renderOverviewComparativeCharts(sorted, pal);
+  }
+
+  function renderOverviewResortGrid(sorted, alertEval) {
     const triggeredIds = new Set(alertEval.triggered.map(t => t.resort.id));
     document.getElementById('resort-grid').innerHTML = sorted.map((m, idx) => {
       const c = scoreColor(m.composite);
@@ -1692,7 +1751,7 @@
           </div>
           <div class="flex items-center justify-between pt-2 border-t border-slate-900/10 dark:border-white/10 text-[11px]">
             <span class="px-2 py-0.5 rounded-full border font-semibold ${dmR.cls}">Avy ${dmR.short}</span>
-            <span class="text-sky-700 dark:text-sky-300 font-semibold inline-flex items-center gap-1">Forecast <i data-lucide="arrow-right" class="w-3 h-3"></i></span>
+            <span class="text-sky-700 dark:text-sky-300 font-semibold inline-flex items-center gap-1">Forecast <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
           </div>
         </article>
       `;
@@ -1705,10 +1764,11 @@
         window.scrollTo({ top: 0, behavior: 'instant' });
       });
     });
+  }
 
+  function renderOverviewComparativeCharts(sorted, pal) {
     const labels = sorted.map(m => m.resort.shortName);
-    destroyChart('scoreBreakdown');
-    charts.scoreBreakdown = new Chart(document.getElementById('scoreBreakdownChart'), {
+    upsertChart('scoreBreakdown', 'scoreBreakdownChart', {
       type: 'bar',
       data: {
         labels,
@@ -1729,8 +1789,7 @@
       }
     });
 
-    destroyChart('snowVsFreeze');
-    charts.snowVsFreeze = new Chart(document.getElementById('snowVsFreezeChart'), {
+    upsertChart('snowVsFreeze', 'snowVsFreezeChart', {
       type: 'bar',
       data: {
         labels,
@@ -1748,6 +1807,70 @@
         },
         plugins: { legend: { labels: { color: pal.legend, font: { size: 11 }, boxWidth: 10 } }, tooltip: { ...pal.tooltip } }
       }
+    });
+  }
+
+  function updateOverviewForWeights(anchorEl) {
+    preserveViewportAnchor(anchorEl, () => {
+      syncWeightSlidersUI();
+      const sorted = getSortedMetrics();
+      const best = sorted.toSorted((a, b) => b.composite - a.composite)[0];
+      if (!best) return;
+      const active = sorted.find(x => x.resort.id === state.selectedResortId) || best;
+      const byScore = sorted.toSorted((a, b) => b.composite - a.composite);
+      const activeRank = byScore.findIndex(x => x.resort.id === active.resort.id) + 1;
+      const isTop = active.resort.id === best.resort.id;
+      const sc = scoreColor(active.composite);
+      const alertEval = evaluateAlerts(sorted);
+
+      renderTickerAndQuickSelect(sorted);
+
+      const kickerEl = document.getElementById('hero-kicker-label');
+      if (kickerEl) {
+        kickerEl.textContent = isTop
+          ? 'TOP 72-HOUR POWDER WINDOW · #1'
+          : `SELECTED SKI AREA · RANKED #${activeRank} OF ${byScore.length}`;
+      }
+      const sumEl = document.getElementById('best-window-summary');
+      if (sumEl) {
+        sumEl.textContent = `${isTop ? 'Highest-ranked' : `Ranked #${activeRank}`} 72-hour outlook: average freezing level ${active.avgFreezeFt.toLocaleString()} ft, winds ${active.avgWindMph} mph (${active.maxWindMph} mph peak).`;
+      }
+      const scorePillEl = document.getElementById('hero-score-pill');
+      if (scorePillEl) {
+        scorePillEl.innerHTML = `<span class="${sc.text} font-bold tabular-nums">${active.composite}/100</span>
+          <span class="opacity-50">·</span>
+          <span>${escapeHtml(sc.label)}</span>
+          <span class="opacity-50 hidden sm:inline">·</span>
+          <span class="hidden sm:inline text-slate-600 dark:text-slate-300/80 font-medium">Peak 6h: ${escapeHtml(active.peakWindowLabel)}</span>`;
+      }
+
+      const bVal = document.getElementById('bento-score-val');
+      if (bVal) bVal.textContent = String(active.composite);
+      const bLbl = document.getElementById('bento-score-label');
+      if (bLbl) {
+        bLbl.textContent = sc.label;
+        bLbl.className = `text-sm font-semibold mt-1 ${sc.text}`;
+      }
+      const bDot = document.getElementById('bento-score-dot');
+      if (bDot) bDot.style.left = `${Math.max(4, Math.min(96, active.composite))}%`;
+      const bPeak = document.getElementById('bento-score-peak');
+      if (bPeak) bPeak.textContent = `Peak 6h: ${active.peakWindowLabel}`;
+
+      const nw = normWeights(state.weights);
+      state.tripSlots.forEach((rid, slotIdx) => {
+        const el = document.querySelector(`[data-trip-score-slot="${slotIdx}"]`);
+        if (!el) return;
+        const m = sorted.find(x => x.resort.id === rid) || sorted[0];
+        const days = state.tripDaysByResort[rid] || [];
+        const dayRec = days.find(d => d.date === state.tripDayDate) || days[0] || null;
+        const dayScore = computeTripDayScore(m.resort, m, dayRec, nw);
+        const dsc = scoreColor(dayScore);
+        el.textContent = String(dayScore);
+        el.className = `text-xl font-bold tabular-nums ${dsc.text}`;
+      });
+
+      renderOverviewResortGrid(sorted, alertEval);
+      renderOverviewComparativeCharts(sorted, chartPalette());
     });
   }
 
@@ -2360,8 +2483,7 @@
     document.getElementById('elev-table-target').textContent = `${elev.toLocaleString()} ft`;
     const labels = state.resorts.map(r => r.shortName);
 
-    destroyChart('elevDepth');
-    charts.elevDepth = new Chart(document.getElementById('elevDepthChart'), {
+    upsertChart('elevDepth', 'elevDepthChart', {
       type: 'bar',
       data: {
         labels,
@@ -2374,8 +2496,7 @@
       options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } }, y: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } }, tooltip: { ...pal.tooltip } } }
     });
 
-    destroyChart('elevRange');
-    charts.elevRange = new Chart(document.getElementById('elevRangeChart'), {
+    upsertChart('elevRange', 'elevRangeChart', {
       type: 'bar',
       data: {
         labels,
@@ -2428,8 +2549,7 @@
     `;
 
     const steps = []; for (let e = 0; e <= 8000; e += 500) steps.push(e);
-    destroyChart('lapseProfile');
-    charts.lapseProfile = new Chart(document.getElementById('lapseProfileChart'), {
+    upsertChart('lapseProfile', 'lapseProfileChart', {
       type: 'line',
       data: {
         labels: steps.map(e => `${(e / 1000).toFixed(1)}k ft`),
@@ -2441,8 +2561,7 @@
       options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } }, y: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { labels: { color: pal.legend, font: { size: 11 } } }, tooltip: { ...pal.tooltip } } }
     });
 
-    destroyChart('lapseResorts');
-    charts.lapseResorts = new Chart(document.getElementById('lapseResortsChart'), {
+    upsertChart('lapseResorts', 'lapseResortsChart', {
       type: 'bar',
       data: {
         labels: state.resorts.map(r => r.shortName),
@@ -2589,7 +2708,8 @@
     const nw = normWeights(state.btWeights);
     document.getElementById('bt-thresh-val').textContent = String(state.btThreshold);
     ['snow', 'freeze', 'wind', 'temp'].forEach(k => {
-      document.getElementById(`bt-w-${k}`).value = Math.round(state.btWeights[k]);
+      const btEl = document.getElementById(`bt-w-${k}`);
+      if (btEl && btEl !== document.activeElement) btEl.value = Math.round(state.btWeights[k]);
       document.getElementById(`bt-w-${k}-lbl`).textContent = `${Math.round(nw[k] * 100)}%`;
     });
 
@@ -2605,8 +2725,7 @@
       <div class="wu-card p-3.5"><div class="text-[11px] text-slate-600 dark:text-slate-300/75">Score Separation</div><div class="text-xl font-semibold text-cyan-700 dark:text-cyan-300 mt-1 tabular-nums">+${ev.separation} pts</div><div class="text-[11px] text-slate-500 dark:text-slate-400">Go (${Math.round(ev.avgPos)}) vs Hold (${Math.round(ev.avgNeg)})</div></div>
     `;
 
-    destroyChart('btScenario');
-    charts.btScenario = new Chart(document.getElementById('btScenarioChart'), {
+    upsertChart('btScenario', 'btScenarioChart', {
       type: 'bar',
       data: {
         labels: ev.results.map(x => x.name),
@@ -2623,8 +2742,7 @@
       const sub = ev.results.filter(x => x.regime === rg);
       return Math.round(sub.reduce((a, b) => a + b.score, 0) / Math.max(1, sub.length));
     });
-    destroyChart('btRegime');
-    charts.btRegime = new Chart(document.getElementById('btRegimeChart'), {
+    upsertChart('btRegime', 'btRegimeChart', {
       type: 'bar',
       data: { labels: regimes, datasets: [{ label: 'Mean Score', data: regAvg, backgroundColor: [pal.sky, pal.teal, pal.rose, pal.amber], borderRadius: 5 }] },
       options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { color: pal.tick, font: { size: 10 } }, grid: { display: false } }, y: { min: 0, max: 100, ticks: { color: pal.tick, font: { size: 10 } }, grid: { color: pal.grid } } }, plugins: { legend: { display: false }, tooltip: { ...pal.tooltip } } }
@@ -2764,7 +2882,11 @@
     });
     document.getElementById('open-backtest-btn').addEventListener('click', () => switchTab('backtest'));
     document.getElementById('quick-resort-select').addEventListener('change', e => { state.selectedResortId = e.target.value; state.snotelResortId = state.selectedResortId; renderAll(); });
-    document.getElementById('sort-select').addEventListener('change', e => { state.sortBy = e.target.value; renderAll(); });
+    document.getElementById('sort-select').addEventListener('change', e => {
+      state.sortBy = e.target.value;
+      if (state.activeTab === 'overview') updateOverviewForWeights(document.getElementById('scoring-model-card'));
+      else renderAll();
+    });
 
     document.querySelectorAll('.band-window-btn').forEach(b => {
       b.addEventListener('click', () => {
@@ -2812,17 +2934,38 @@
       });
     });
 
+    let weightsRafId = 0;
+    let btRafId = 0;
+    let elevRafId = 0;
+    let lapseRafId = 0;
+    const scheduleAnchored = (currentId, setId, anchorEl, fn) => {
+      if (currentId) cancelAnimationFrame(currentId);
+      setId(requestAnimationFrame(() => {
+        setId(0);
+        preserveViewportAnchor(anchorEl, fn);
+      }));
+    };
+
     ['snow', 'freeze', 'wind', 'temp'].forEach(k => {
-      document.getElementById(`w-${k}`).addEventListener('input', e => {
+      const wEl = document.getElementById(`w-${k}`);
+      wEl.addEventListener('input', e => {
         state.weights[k] = Number(e.target.value);
         state.btWeights = { ...state.weights };
+        syncWeightSlidersUI();
+        scheduleAnchored(weightsRafId, id => { weightsRafId = id; }, document.getElementById('scoring-model-card'), () => {
+          safeSet(STORAGE_KEY_WEIGHTS, JSON.stringify(state.weights));
+          if (state.activeTab === 'overview') updateOverviewForWeights(document.getElementById('scoring-model-card'));
+          else renderAll();
+        });
+      });
+      wEl.addEventListener('change', () => {
         safeSet(STORAGE_KEY_WEIGHTS, JSON.stringify(state.weights));
-        renderAll();
       });
       document.getElementById(`bt-w-${k}`).addEventListener('input', e => {
         state.btWeights[k] = Number(e.target.value);
         state.btPreset = 'custom';
-        renderBacktest();
+        const anchor = e.target;
+        scheduleAnchored(btRafId, id => { btRafId = id; }, anchor, () => renderBacktest());
       });
     });
 
@@ -2831,7 +2974,8 @@
       state.btWeights = { ...DEFAULT_WEIGHTS };
       safeSet(STORAGE_KEY_WEIGHTS, JSON.stringify(state.weights));
       showToast('Scoring weights reset to 40/25/20/15%.');
-      renderAll();
+      if (state.activeTab === 'overview') updateOverviewForWeights(document.getElementById('scoring-model-card'));
+      else renderAll();
     });
 
     document.getElementById('trip-day-select').addEventListener('change', e => {
@@ -2853,14 +2997,34 @@
     document.getElementById('deepdive-resort-select').addEventListener('change', e => { state.selectedResortId = e.target.value; state.snotelResortId = state.selectedResortId; renderAll(); });
     document.getElementById('snotel-resort-select').addEventListener('change', e => { state.snotelResortId = e.target.value; renderSnotel(); });
     document.querySelectorAll('.snotel-range-btn').forEach(b => b.addEventListener('click', () => { state.snotelRange = b.getAttribute('data-snotel-range'); renderSnotel(); }));
-    document.getElementById('elev-slider').addEventListener('input', e => { state.targetElevFt = Number(e.target.value); renderElevation(); });
+    document.getElementById('elev-slider').addEventListener('input', e => {
+      state.targetElevFt = Number(e.target.value);
+      const anchor = e.target;
+      scheduleAnchored(elevRafId, id => { elevRafId = id; }, anchor, () => renderElevation());
+    });
 
-    document.getElementById('lapse-temp-slider').addEventListener('input', e => { state.lapseTempF = Number(e.target.value); renderLapse(); });
-    document.getElementById('lapse-elev-slider').addEventListener('input', e => { state.lapseElevFt = Number(e.target.value); renderLapse(); });
-    document.getElementById('lapse-rate-slider').addEventListener('input', e => { state.lapseRate = Number(e.target.value); renderLapse(); });
+    document.getElementById('lapse-temp-slider').addEventListener('input', e => {
+      state.lapseTempF = Number(e.target.value);
+      const anchor = e.target;
+      scheduleAnchored(lapseRafId, id => { lapseRafId = id; }, anchor, () => renderLapse());
+    });
+    document.getElementById('lapse-elev-slider').addEventListener('input', e => {
+      state.lapseElevFt = Number(e.target.value);
+      const anchor = e.target;
+      scheduleAnchored(lapseRafId, id => { lapseRafId = id; }, anchor, () => renderLapse());
+    });
+    document.getElementById('lapse-rate-slider').addEventListener('input', e => {
+      state.lapseRate = Number(e.target.value);
+      const anchor = e.target;
+      scheduleAnchored(lapseRafId, id => { lapseRafId = id; }, anchor, () => renderLapse());
+    });
     document.querySelectorAll('.lapse-preset-btn').forEach(b => b.addEventListener('click', () => { state.lapseRate = Number(b.getAttribute('data-lapse-preset')); document.getElementById('lapse-rate-slider').value = state.lapseRate; renderLapse(); }));
 
-    document.getElementById('bt-thresh-slider').addEventListener('input', e => { state.btThreshold = Number(e.target.value); renderBacktest(); });
+    document.getElementById('bt-thresh-slider').addEventListener('input', e => {
+      state.btThreshold = Number(e.target.value);
+      const anchor = e.target;
+      scheduleAnchored(btRafId, id => { btRafId = id; }, anchor, () => renderBacktest());
+    });
     document.querySelectorAll('.bt-preset-btn').forEach(b => b.addEventListener('click', () => {
       const p = b.getAttribute('data-bt-preset');
       state.btPreset = p;
