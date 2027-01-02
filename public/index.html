@@ -12,8 +12,7 @@
       try {
         var saved = localStorage.getItem('pwf_theme_v2');
         var meta = document.querySelector('meta[name="color-scheme"]');
-        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        var resolved = (saved === 'light' || saved === 'dark') ? saved : (prefersDark ? 'dark' : 'light');
+        var resolved = (saved === 'light' || saved === 'dark') ? saved : 'dark';
         if (meta) meta.content = (saved === 'light' || saved === 'dark') ? saved : 'light dark';
         document.documentElement.classList.toggle('dark', resolved === 'dark');
       } catch (e) {}
@@ -45,6 +44,13 @@
   <link rel="stylesheet" href="/styles.css?v=6" />
 </head>
 <body class="min-h-screen antialiased" data-sky="clear">
+
+  <!-- Full-bleed atmospheric backdrop: diffused light + organic blur blobs -->
+  <div class="aw-atmosphere" aria-hidden="true">
+    <span class="aw-blob aw-blob-1"></span>
+    <span class="aw-blob aw-blob-2"></span>
+    <span class="aw-blob aw-blob-3"></span>
+  </div>
 
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
@@ -165,34 +171,37 @@
     <!-- TAB 1: OVERVIEW & RANKINGS (Apple Weather Layout) -->
     <section id="tab-overview" class="space-y-5">
 
-      <!-- Centered Floating Atmospheric Hero (modeled on Apple Weather) -->
-      <div class="text-center pt-3 pb-2 px-2 space-y-1.5">
-        <div id="hero-kicker-label" class="aw-kicker text-slate-700/80 dark:text-slate-200/70">Top 72-Hour Powder Window</div>
-        <h2 id="best-resort-name" class="text-3xl sm:text-4xl font-medium tracking-tight text-slate-900 dark:text-white">—</h2>
-        <div id="best-window-region" class="text-xs text-slate-600 dark:text-slate-300/75"></div>
+      <!-- Centered Floating Atmospheric Hero (Apple iOS Weather) -->
+      <header class="text-center pt-4 pb-1 px-2 space-y-1">
+        <div id="hero-kicker-label" class="aw-kicker">Top 72-Hour Powder Window</div>
+        <h2 id="best-resort-name" class="text-3xl sm:text-4xl font-medium tracking-tight aw-t-white pt-0.5">—</h2>
+        <div id="best-window-region" class="text-xs aw-t-muted"></div>
 
-        <div id="hero-big-temp" class="aw-hero-temp text-slate-900 dark:text-white pt-1">—°</div>
+        <div id="hero-big-temp" class="aw-hero-temp aw-t-white pt-2">—°</div>
 
-        <div id="hero-snow-condition" class="flex items-center justify-center gap-2 flex-wrap text-sm font-medium text-slate-800 dark:text-slate-100"></div>
-        <div id="hero-hi-lo" class="text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200/85">H:—°  L:—°</div>
-        <p id="best-window-summary" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300/80 max-w-2xl mx-auto pt-1 leading-relaxed">Evaluating forecast…</p>
+        <div id="hero-snow-condition" class="flex items-center justify-center gap-2 flex-wrap text-sm font-medium aw-t-white pt-1"></div>
+        <div id="hero-hi-lo" class="text-sm font-medium tabular-nums aw-t-muted">H:—°  L:—°</div>
 
-        <div class="flex items-center justify-center gap-2.5 flex-wrap pt-2.5">
-          <span id="hero-score-pill" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/75 dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white backdrop-blur-md"></span>
-          <button id="inspect-best-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-sky-600 dark:bg-white/20 hover:bg-sky-700 dark:hover:bg-white/25 border border-transparent dark:border-white/20 text-white text-xs font-semibold transition backdrop-blur-md">
-            <i data-lucide="line-chart" class="w-3.5 h-3.5"></i> Full 72-Hr Forecast →
+        <!-- Poetic one-line status banner -->
+        <p id="best-window-summary" class="aw-banner mx-auto max-w-lg text-[13px] sm:text-sm leading-snug mt-2"></p>
+
+        <div class="flex items-center justify-center gap-2 flex-wrap pt-2">
+          <span id="hero-score-pill" class="aw-chip"></span>
+          <button id="inspect-best-btn" type="button" class="aw-chip aw-chip-action">
+            <i data-lucide="line-chart" class="w-3.5 h-3.5"></i> Full 72-Hr Forecast
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
           </button>
         </div>
-      </div>
+      </header>
 
       <!-- Apple Weather "Conditions" 72-Hour Horizontal Strip -->
       <div class="wu-card p-4 sm:p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-900/10 dark:border-white/10">
           <div>
-            <div class="aw-kicker text-slate-600 dark:text-slate-300/65 flex items-center gap-1.5">
-              <i data-lucide="clock" class="w-3.5 h-3.5"></i> Conditions · 72-Hour Hourly Forecast
+            <div class="aw-kicker flex items-center gap-1.5">
+              <i data-lucide="clock" class="w-3.5 h-3.5"></i> Hourly Conditions · Next 72 Hours
             </div>
-            <p class="text-[11px] text-slate-600 dark:text-slate-300/70 mt-0.5">Predicted snow surface, hourly accumulation &amp; temperature — scroll right for all 72 hours</p>
+            <p class="text-[11px] aw-t-muted mt-0.5">Snow surface, hourly accumulation &amp; temperature — scroll right for all 72 hours</p>
           </div>
           <div class="aw-segmented" role="group" aria-label="Hourly forecast elevation band">
             <button type="button" data-hourly-band="summit" class="hourly-band-btn aw-seg-btn">Summit</button>
@@ -205,17 +214,17 @@
         </div>
       </div>
 
-      <!-- Apple Weather Bento Metrics Grid (6 modular glass widgets) -->
-      <div id="aw-bento-tiles" class="grid grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+      <!-- Apple Weather Bento Metrics Grid (modular glass modules) -->
+      <div id="aw-bento-tiles" class="grid grid-cols-2 lg:grid-cols-12 gap-3 md:gap-4"></div>
 
       <!-- 2-Column: 7-Day Forecast (Apple Weather rows) + Snow Conditions by Elevation -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div class="wu-card p-4 sm:p-5 lg:col-span-6 space-y-2.5">
           <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-900/10 dark:border-white/10">
-            <div class="aw-kicker text-slate-600 dark:text-slate-300/65 flex items-center gap-1.5">
-              <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i> 7-Day Forecast &amp; Snow Conditions
+            <div class="aw-kicker flex items-center gap-1.5">
+              <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i> 7-Day Forecast
             </div>
-            <span class="text-[10px] text-slate-500 dark:text-slate-400">Tap row to compare</span>
+            <span class="text-[10px] aw-t-muted">Tap a row to compare</span>
           </div>
           <div id="aw-7day-list" class="divide-y divide-slate-900/10 dark:divide-white/10"></div>
         </div>

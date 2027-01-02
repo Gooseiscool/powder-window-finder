@@ -78,6 +78,7 @@ function buildSnapshotBands(resort) {
     const tempF = [];
     const windMph = [];
     const gustMph = [];
+    const windDirDeg = [];
     const humidityPct = [];
     const freezeFt = [];
     const weatherCode = [];
@@ -103,11 +104,12 @@ function buildSnapshotBands(resort) {
       rainIn.push(rVal);
       windMph.push(w);
       gustMph.push(Number((w * 1.4).toFixed(1)));
+      windDirDeg.push(((215 + Math.round(wave * 40) + hr * 4) % 360 + 360) % 360);
       humidityPct.push(Math.min(98, Math.max(60, Math.round(78 + wave * 16))));
       freezeFt.push(Math.max(1200, Math.round(freezeBase + diurnal * 170 + coldFront * 230)));
       weatherCode.push(sVal >= 0.3 ? 75 : sVal >= 0.1 ? 73 : sVal > 0 ? 71 : rVal > 0 ? 61 : 3);
     }
-    bands[spec.key] = { rawTimes, times, snowIn, rainIn, tempF, windMph, gustMph, humidityPct, freezeFt, weatherCode };
+    bands[spec.key] = { rawTimes, times, snowIn, rainIn, tempF, windMph, gustMph, windDirDeg, humidityPct, freezeFt, weatherCode };
   }
   return bands;
 }
@@ -204,6 +206,7 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
         tempF: mid.tempF,
         windMph: mid.windMph,
         gustMph: mid.gustMph,
+        windDirDeg: mid.windDirDeg || [],
         humidityPct: mid.humidityPct,
         freezeFt: mid.freezeFt,
         weatherCode: mid.weatherCode || []
@@ -215,6 +218,7 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
           rainIn: bands.base.rainIn,
           windMph: bands.base.windMph,
           gustMph: bands.base.gustMph,
+          windDirDeg: bands.base.windDirDeg || [],
           freezeFt: bands.base.freezeFt,
           weatherCode: bands.base.weatherCode || []
         },
@@ -224,6 +228,7 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
           rainIn: bands.mid.rainIn,
           windMph: bands.mid.windMph,
           gustMph: bands.mid.gustMph,
+          windDirDeg: bands.mid.windDirDeg || [],
           freezeFt: bands.mid.freezeFt,
           weatherCode: bands.mid.weatherCode || []
         },
@@ -233,6 +238,7 @@ export async function getDashboardData({ forceRefresh = false } = {}) {
           rainIn: bands.summit.rainIn,
           windMph: bands.summit.windMph,
           gustMph: bands.summit.gustMph,
+          windDirDeg: bands.summit.windDirDeg || [],
           freezeFt: bands.summit.freezeFt,
           weatherCode: bands.summit.weatherCode || []
         }

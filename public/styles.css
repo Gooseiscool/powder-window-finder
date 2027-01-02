@@ -1,18 +1,24 @@
 :root {
   color-scheme: light dark;
   --aw-accent: #0071e3;
-  --aw-text: #0f172a;
-  --aw-muted: #475569;
-  --aw-glass-bg: rgba(255, 255, 255, 0.78);
-  --aw-glass-border: rgba(255, 255, 255, 0.9);
-  --aw-glass-shadow: 0 8px 28px rgba(15, 35, 66, 0.08);
-  --aw-sub-bg: rgba(241, 246, 252, 0.78);
-  --aw-sub-border: rgba(15, 35, 66, 0.09);
-  --aw-topbar-bg: rgba(226, 240, 253, 0.8);
-  --aw-topbar-border: rgba(15, 35, 66, 0.1);
-  --aw-seg-bg: rgba(15, 35, 66, 0.08);
-  --aw-seg-active: rgba(255, 255, 255, 0.96);
-  --aw-seg-text: #0f172a;
+  --aw-text: #0b1a2c;
+  --aw-muted: #48586e;
+  --aw-glass-bg: rgba(255, 255, 255, 0.58);
+  --aw-glass-bg-strong: rgba(255, 255, 255, 0.74);
+  --aw-glass-border: rgba(255, 255, 255, 0.6);
+  --aw-glass-shadow: 0 8px 32px 0 rgba(15, 35, 66, 0.1);
+  --aw-glass-blur: blur(24px) saturate(150%);
+  --aw-radius: 24px;
+  --aw-radius-sm: 20px;
+  --aw-sub-bg: rgba(255, 255, 255, 0.42);
+  --aw-sub-border: rgba(15, 35, 66, 0.07);
+  --aw-rule: rgba(15, 35, 66, 0.07);
+  --aw-topbar-bg: rgba(240, 248, 255, 0.62);
+  --aw-topbar-border: rgba(15, 35, 66, 0.09);
+  --aw-seg-bg: rgba(15, 35, 66, 0.07);
+  --aw-seg-active: rgba(255, 255, 255, 0.94);
+  --aw-seg-text: #0b1a2c;
+  --aw-track-bg: rgba(15, 35, 66, 0.14);
   --scrollbar-thumb: rgba(15, 35, 66, 0.34);
   --scrollbar-track: rgba(15, 35, 66, 0.06);
   accent-color: #0071e3;
@@ -28,18 +34,24 @@
 
 html.dark {
   --aw-accent: #38bdf8;
-  --aw-text: #f8fafc;
-  --aw-muted: rgba(226, 232, 240, 0.68);
-  --aw-glass-bg: rgba(28, 39, 58, 0.56);
+  --aw-text: #ffffff;
+  --aw-muted: rgba(255, 255, 255, 0.7);
+  --aw-glass-bg: rgba(255, 255, 255, 0.08);
+  --aw-glass-bg-strong: rgba(255, 255, 255, 0.12);
   --aw-glass-border: rgba(255, 255, 255, 0.12);
-  --aw-glass-shadow: 0 10px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --aw-glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.15);
+  --aw-glass-blur: blur(24px) saturate(150%);
+  --aw-radius: 24px;
+  --aw-radius-sm: 20px;
   --aw-sub-bg: rgba(255, 255, 255, 0.06);
-  --aw-sub-border: rgba(255, 255, 255, 0.09);
-  --aw-topbar-bg: rgba(17, 25, 39, 0.72);
+  --aw-sub-border: rgba(255, 255, 255, 0.07);
+  --aw-rule: rgba(255, 255, 255, 0.05);
+  --aw-topbar-bg: rgba(11, 20, 34, 0.52);
   --aw-topbar-border: rgba(255, 255, 255, 0.09);
   --aw-seg-bg: rgba(255, 255, 255, 0.09);
   --aw-seg-active: rgba(255, 255, 255, 0.22);
   --aw-seg-text: #ffffff;
+  --aw-track-bg: rgba(255, 255, 255, 0.16);
   --scrollbar-thumb: rgba(226, 232, 240, 0.38);
   --scrollbar-track: rgba(255, 255, 255, 0.06);
   accent-color: #38bdf8;
@@ -53,70 +65,148 @@ body {
   min-height: 100vh;
   color: var(--aw-text);
   background-attachment: fixed;
-  background-color: #c8e2f8;
+  background-color: #c3ddf4;
   background-image:
-    radial-gradient(1080px 520px at 50% -6%, rgba(255, 255, 255, 0.85), transparent 64%),
-    radial-gradient(760px 420px at 88% 12%, rgba(186, 224, 252, 0.65), transparent 60%),
-    linear-gradient(180deg, #89bfe8 0%, #c8e2f8 46%, #edf5fc 100%);
+    radial-gradient(1080px 520px at 50% -6%, rgba(255, 255, 255, 0.82), transparent 64%),
+    radial-gradient(760px 420px at 88% 12%, rgba(180, 219, 250, 0.6), transparent 60%),
+    linear-gradient(180deg, #7db4e0 0%, #b9d8f2 46%, #e2eefa 100%);
   transition: background-color 0.3s ease, color 0.2s ease;
 }
 
 body[data-sky="powder"] {
-  background-color: #c0dff6;
+  background-color: #bcdcf4;
   background-image:
-    radial-gradient(1100px 520px at 50% -4%, rgba(255, 255, 255, 0.84), transparent 64%),
-    radial-gradient(800px 440px at 14% 18%, rgba(166, 218, 250, 0.58), transparent 62%),
-    linear-gradient(180deg, #7db8e6 0%, #c0dff6 48%, #e8f3fb 100%);
+    radial-gradient(1100px 520px at 50% -4%, rgba(255, 255, 255, 0.82), transparent 64%),
+    radial-gradient(800px 440px at 14% 18%, rgba(158, 213, 249, 0.56), transparent 62%),
+    linear-gradient(180deg, #71afdf 0%, #bcdcf4 48%, #e3f0fa 100%);
 }
 
 body[data-sky="storm"],
 body[data-sky="wind"] {
-  background-color: #cad9e7;
+  background-color: #c4d4e3;
   background-image:
-    radial-gradient(1000px 480px at 50% -8%, rgba(241, 245, 249, 0.72), transparent 64%),
-    linear-gradient(180deg, #9eb7ce 0%, #cad9e7 46%, #e8eff6 100%);
+    radial-gradient(1000px 480px at 50% -8%, rgba(241, 245, 249, 0.7), transparent 64%),
+    linear-gradient(180deg, #97afc7 0%, #c4d4e3 46%, #e4edf5 100%);
 }
 
 body[data-sky="rain"] {
-  background-color: #c4d2df;
+  background-color: #bfcddb;
   background-image:
-    radial-gradient(1000px 480px at 50% -8%, rgba(226, 232, 240, 0.62), transparent 64%),
-    linear-gradient(180deg, #97adc2 0%, #c4d2df 48%, #e2eaf2 100%);
+    radial-gradient(1000px 480px at 50% -8%, rgba(226, 232, 240, 0.6), transparent 64%),
+    linear-gradient(180deg, #90a6bc 0%, #bfcddb 48%, #dfe8f0 100%);
 }
 
+/* ------------------------------------------------------------
+   Deep twilight indigo atmosphere (primary Apple Weather layer)
+   ------------------------------------------------------------ */
 html.dark body {
-  background-color: #0e1522;
+  background-color: #0a1322;
   background-image:
-    radial-gradient(1100px 520px at 50% -6%, rgba(148, 163, 184, 0.22), transparent 62%),
-    radial-gradient(760px 420px at 85% 16%, rgba(56, 189, 248, 0.1), transparent 60%),
-    linear-gradient(180deg, #223044 0%, #151e2f 48%, #0d131f 100%);
+    radial-gradient(1100px 520px at 50% -8%, rgba(120, 150, 190, 0.22), transparent 62%),
+    radial-gradient(760px 420px at 84% 14%, rgba(70, 120, 175, 0.16), transparent 60%),
+    linear-gradient(180deg, #1c2c46 0%, #121c30 48%, #0a111d 100%);
 }
 
 html.dark body[data-sky="powder"] {
   background-image:
-    radial-gradient(1100px 540px at 50% -6%, rgba(125, 211, 252, 0.2), transparent 62%),
-    radial-gradient(820px 440px at 15% 18%, rgba(56, 189, 248, 0.14), transparent 62%),
-    linear-gradient(180deg, #1b314c 0%, #132136 48%, #0c1320 100%);
+    radial-gradient(1100px 540px at 50% -6%, rgba(140, 180, 220, 0.22), transparent 62%),
+    radial-gradient(820px 440px at 15% 18%, rgba(78, 133, 190, 0.18), transparent 62%),
+    linear-gradient(180deg, #1a2c46 0%, #111d31 48%, #0a111c 100%);
 }
 
 html.dark body[data-sky="clear"] {
   background-image:
-    radial-gradient(1050px 500px at 50% -6%, rgba(148, 184, 224, 0.18), transparent 60%),
-    linear-gradient(180deg, #18273e 0%, #111b2c 50%, #0b101b 100%);
+    radial-gradient(1050px 500px at 50% -6%, rgba(130, 164, 206, 0.18), transparent 60%),
+    linear-gradient(180deg, #17253d 0%, #101a2b 50%, #0a0f1a 100%);
 }
 
 html.dark body[data-sky="storm"],
 html.dark body[data-sky="wind"] {
   background-image:
-    radial-gradient(1000px 520px at 46% -6%, rgba(148, 163, 184, 0.28), transparent 62%),
-    radial-gradient(760px 380px at 82% 14%, rgba(100, 116, 139, 0.24), transparent 60%),
-    linear-gradient(180deg, #2c3543 0%, #1b2330 48%, #0f141e 100%);
+    radial-gradient(1000px 520px at 46% -6%, rgba(134, 148, 168, 0.24), transparent 62%),
+    radial-gradient(760px 380px at 82% 14%, rgba(86, 100, 122, 0.22), transparent 60%),
+    linear-gradient(180deg, #28313f 0%, #191f2b 48%, #0d121b 100%);
 }
 
 html.dark body[data-sky="rain"] {
   background-image:
-    radial-gradient(960px 480px at 50% -6%, rgba(100, 116, 139, 0.26), transparent 62%),
-    linear-gradient(180deg, #232b36 0%, #171e27 50%, #0d1118 100%);
+    radial-gradient(960px 480px at 50% -6%, rgba(98, 114, 136, 0.24), transparent 62%),
+    linear-gradient(180deg, #1f2632 0%, #151b24 50%, #0b0f15 100%);
+}
+
+/* Full-bleed diffused light + organic blur blobs */
+.aw-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.aw-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(80px);
+  opacity: 0.55;
+  will-change: transform;
+  animation: aw-drift 34s ease-in-out infinite alternate;
+}
+
+.aw-blob-1 {
+  top: -18%;
+  left: -8%;
+  width: 62vw;
+  height: 52vh;
+  background: radial-gradient(circle at 40% 40%, rgba(120, 168, 220, 0.5), rgba(120, 168, 220, 0) 70%);
+}
+
+.aw-blob-2 {
+  top: 8%;
+  right: -14%;
+  width: 56vw;
+  height: 48vh;
+  background: radial-gradient(circle at 60% 40%, rgba(232, 196, 150, 0.34), rgba(232, 196, 150, 0) 70%);
+  animation-duration: 42s;
+  animation-direction: alternate-reverse;
+}
+
+.aw-blob-3 {
+  bottom: -22%;
+  left: 18%;
+  width: 68vw;
+  height: 52vh;
+  background: radial-gradient(circle at 50% 50%, rgba(96, 132, 176, 0.42), rgba(96, 132, 176, 0) 70%);
+  animation-duration: 52s;
+}
+
+html.dark .aw-blob-1 {
+  background: radial-gradient(circle at 40% 40%, rgba(74, 118, 176, 0.5), rgba(74, 118, 176, 0) 70%);
+  opacity: 0.7;
+}
+
+html.dark .aw-blob-2 {
+  background: radial-gradient(circle at 60% 40%, rgba(150, 122, 96, 0.26), rgba(150, 122, 96, 0) 70%);
+  opacity: 0.6;
+}
+
+html.dark .aw-blob-3 {
+  background: radial-gradient(circle at 50% 50%, rgba(52, 78, 122, 0.46), rgba(52, 78, 122, 0) 70%);
+  opacity: 0.7;
+}
+
+@keyframes aw-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(4%, -3%, 0) scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aw-blob {
+    animation: none;
+  }
 }
 
 /* Native select readability across light & dark color schemes */
@@ -145,15 +235,157 @@ html.dark select option {
   background: var(--aw-glass-bg);
   border: 1px solid var(--aw-glass-border);
   box-shadow: var(--aw-glass-shadow);
-  border-radius: 20px;
-  backdrop-filter: blur(24px) saturate(145%);
-  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  border-radius: var(--aw-radius);
+  backdrop-filter: var(--aw-glass-blur);
+  -webkit-backdrop-filter: var(--aw-glass-blur);
 }
 
 .wu-subcard {
   background: var(--aw-sub-bg);
   border: 1px solid var(--aw-sub-border);
-  border-radius: 14px;
+  border-radius: var(--aw-radius-sm);
+}
+
+/* Ultra-faint in-card dividers */
+.aw-rule {
+  border-top: 1px solid var(--aw-rule);
+}
+
+/* ------------------------------------------------------------------
+   Apple Weather bento modules
+   ------------------------------------------------------------------ */
+.aw-module {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  min-height: 158px;
+  border-radius: var(--aw-radius);
+  background: var(--aw-glass-bg);
+  border: 1px solid var(--aw-glass-border);
+  box-shadow: var(--aw-glass-shadow);
+  backdrop-filter: var(--aw-glass-blur);
+  -webkit-backdrop-filter: var(--aw-glass-blur);
+}
+
+@media (min-width: 768px) {
+  .aw-module {
+    padding: 20px;
+  }
+}
+
+.aw-module-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--aw-muted);
+}
+
+.aw-module-value {
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  font-weight: 300;
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--aw-text);
+}
+
+.aw-module-unit {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--aw-muted);
+  margin-left: 4px;
+}
+
+/* Text-valued module headline (e.g. "Opens in 3h") */
+.aw-module-value--text {
+  font-size: clamp(1.5rem, 4.4vw, 2rem);
+  letter-spacing: -0.02em;
+}
+
+.aw-module-sub {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--aw-muted);
+}
+
+.aw-t-white {
+  color: var(--aw-text);
+}
+
+.aw-t-muted {
+  color: var(--aw-muted);
+}
+
+/* Poetic one-line status banner under the hero reading */
+.aw-banner {
+  display: inline-block;
+  padding: 7px 16px;
+  border-radius: 9999px;
+  background: var(--aw-glass-bg);
+  border: 1px solid var(--aw-glass-border);
+  box-shadow: var(--aw-glass-shadow);
+  backdrop-filter: var(--aw-glass-blur);
+  -webkit-backdrop-filter: var(--aw-glass-blur);
+  color: var(--aw-text);
+}
+
+/* Glass chips for hero actions */
+.aw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--aw-text);
+  background: var(--aw-glass-bg);
+  border: 1px solid var(--aw-glass-border);
+  backdrop-filter: var(--aw-glass-blur);
+  -webkit-backdrop-filter: var(--aw-glass-blur);
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.aw-chip-action:hover {
+  background: var(--aw-glass-bg-strong);
+  transform: translateY(-1px);
+}
+
+.aw-chip-action:active {
+  transform: translateY(0);
+}
+
+/* Trace / sparkline panels */
+.aw-mini-panel {
+  background: var(--aw-sub-bg);
+  border: 1px solid var(--aw-sub-border);
+  border-radius: 16px;
+  padding: 10px 12px;
+}
+
+.aw-sparkline {
+  display: block;
+  width: 100%;
+  height: 52px;
+  overflow: visible;
+}
+
+.aw-spark-stroke {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.aw-spark-area {
+  stroke: none;
 }
 
 /* Pill Navigation Tabs */
@@ -188,17 +420,18 @@ html.dark .tab-btn.active {
 /* Apple Weather Typography & Controls */
 .aw-hero-temp {
   font-weight: 200;
-  font-size: clamp(4.25rem, 9vw, 5.75rem);
-  line-height: 0.96;
-  letter-spacing: -0.04em;
+  font-size: clamp(4.5rem, 15vw, 8rem);
+  line-height: 0.9;
+  letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
 }
 
 .aw-kicker {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
+  color: var(--aw-muted);
 }
 
 .aw-segmented {
@@ -283,14 +516,10 @@ html.dark .aw-day-pill:not(.active):hover .aw-day-circle {
 /* Apple Weather Proportional Temperature Range Track */
 .aw-temp-track {
   position: relative;
-  height: 5px;
+  height: 6px;
   border-radius: 9999px;
-  background: rgba(15, 35, 66, 0.14);
+  background: var(--aw-track-bg);
   overflow: visible;
-}
-
-html.dark .aw-temp-track {
-  background: rgba(255, 255, 255, 0.15);
 }
 
 .aw-temp-bar {
@@ -304,19 +533,19 @@ html.dark .aw-temp-track {
 .aw-temp-dot {
   position: absolute;
   top: 50%;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 9999px;
   background: #ffffff;
-  border: 2px solid #0f172a;
+  border: 1px solid rgba(0, 0, 0, 0.2);
   transform: translate(-50%, -50%);
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
 }
 
 /* Apple Weather Full-Spectrum Score / Gauge Bar */
 .aw-score-track {
   position: relative;
-  height: 5px;
+  height: 6px;
   border-radius: 9999px;
   background: linear-gradient(90deg, #f87171 0%, #fbbf24 38%, #34d399 72%, #38bdf8 100%);
 }
@@ -324,13 +553,68 @@ html.dark .aw-temp-track {
 .aw-score-dot {
   position: absolute;
   top: 50%;
-  width: 11px;
-  height: 11px;
+  width: 8px;
+  height: 8px;
   border-radius: 9999px;
   background: #ffffff;
-  border: 2px solid #0f172a;
+  border: 1px solid rgba(0, 0, 0, 0.2);
   transform: translate(-50%, -50%);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+}
+
+/* Segmented linear gauge (Apple AQI / UV bar) */
+.aw-seg-gauge {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+}
+
+.aw-seg-gauge span:not(.aw-seg-marker) {
+  display: block;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.28;
+}
+
+.aw-seg-gauge span.is-lit {
+  opacity: 1;
+}
+
+.aw-seg-marker {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+}
+
+/* Hourly timeline sub-indicator bar */
+.aw-hour-bar {
+  width: 3px;
+  height: 26px;
+  border-radius: 9999px;
+  background: var(--aw-track-bg);
+  overflow: hidden;
+}
+
+.aw-hour-bar > i {
+  display: block;
+  width: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 100%);
+}
+
+/* Compass ring + needle (wind module) */
+.aw-compass-needle {
+  transform-origin: 44px 44px;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Conic Score Ring (preserved utility) */

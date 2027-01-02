@@ -57,7 +57,7 @@ export async function fetchOpenMeteo(resorts) {
     latitude: lats.join(','),
     longitude: lons.join(','),
     elevation: elevs.join(','),
-    hourly: 'temperature_2m,relative_humidity_2m,precipitation,rain,snowfall,wind_speed_10m,wind_gusts_10m,freezing_level_height,weather_code',
+    hourly: 'temperature_2m,relative_humidity_2m,precipitation,rain,snowfall,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height,weather_code',
     daily: 'temperature_2m_max,temperature_2m_min,snowfall_sum,rain_sum,wind_speed_10m_max,wind_gusts_10m_max,weather_code',
     temperature_unit: 'fahrenheit',
     wind_speed_unit: 'mph',
@@ -101,6 +101,10 @@ export async function fetchOpenMeteo(resorts) {
         snowIn: (h.snowfall || []).slice(startIdx, endIdx).map(v => Number((v ?? 0).toFixed(2))),
         windMph: (h.wind_speed_10m || []).slice(startIdx, endIdx).map(v => Number((v ?? 10).toFixed(1))),
         gustMph: (h.wind_gusts_10m || []).slice(startIdx, endIdx).map(v => Number((v ?? 15).toFixed(1))),
+        windDirDeg: (h.wind_direction_10m || []).slice(startIdx, endIdx).map(v => {
+          const n = Number(v);
+          return Number.isFinite(n) ? ((Math.round(n) % 360) + 360) % 360 : 225;
+        }),
         freezeFt: (h.freezing_level_height || []).slice(startIdx, endIdx).map(v => {
           const norm = normalizeFreezeFeet(v, freezeUnit);
           return norm !== null ? Math.max(0, norm) : 3500;
