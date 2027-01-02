@@ -62,6 +62,18 @@ test('HTTP server serves static assets, /health, and live /api/dashboard', async
     assert.equal(r.bandForecasts?.base?.tempF?.length, 72);
     assert.equal(r.bandForecasts?.mid?.tempF?.length, 72);
     assert.equal(r.bandForecasts?.summit?.tempF?.length, 72);
+    assert.ok(Array.isArray(r.forecast?.windDirDeg), `Expected forecast.windDirDeg array for ${r.name}`);
+    assert.equal(r.forecast.windDirDeg.length, 72, `Expected 72 windDirDeg entries for ${r.name}`);
+    for (const deg of r.forecast.windDirDeg) {
+      assert.ok(Number.isInteger(deg) && deg >= 0 && deg <= 359, `Invalid windDirDeg (${deg}) for ${r.name}`);
+    }
+    for (const bandKey of ['base', 'mid', 'summit']) {
+      assert.equal(
+        r.bandForecasts?.[bandKey]?.windDirDeg?.length,
+        72,
+        `Expected 72 ${bandKey}.windDirDeg entries for ${r.name}`
+      );
+    }
     assert.ok(Array.isArray(r.forecast?.weatherCode));
     assert.ok(
       r.metrics.maxGustMph >= r.metrics.maxWindMph,

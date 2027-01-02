@@ -420,17 +420,9 @@
 
     const meta = document.querySelector('meta[name="color-scheme"]');
     if (persist) {
-      if (next === getSystemTheme()) {
-        safeRemove(STORAGE_KEY_THEME);
-        if (meta) meta.content = 'light dark';
-      } else {
-        safeSet(STORAGE_KEY_THEME, next);
-        if (meta) meta.content = next;
-      }
-    } else if (meta) {
-      const saved = safeGet(STORAGE_KEY_THEME);
-      meta.content = (saved === 'light' || saved === 'dark') ? saved : 'light dark';
+      safeSet(STORAGE_KEY_THEME, next);
     }
+    if (meta) meta.content = next;
 
     document.querySelectorAll('.theme-mode-btn').forEach(btn => {
       const isActive = btn.getAttribute('data-theme-mode') === next;
@@ -1156,6 +1148,26 @@
   const SUNRISE_HOUR = 7.87; // 7:52 AM Pacific — mid-winter northern latitude
   const SUNSET_HOUR = 16.4;  // 4:24 PM Pacific
 
+  let svgGradUid = 0;
+  const PACIFIC_CLOCK_FMT = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  });
+
+  function getCurrentPacificDecimalHour(fallbackRawTime) {
+    try {
+      const parts = PACIFIC_CLOCK_FMT.formatToParts(new Date());
+      let hh = Number(parts.find(p => p.type === 'hour')?.value);
+      const mm = Number(parts.find(p => p.type === 'minute')?.value);
+      if (hh === 24) hh = 0;
+      if (Number.isFinite(hh) && Number.isFinite(mm)) return hh + mm / 60;
+    } catch {}
+    const m = String(fallbackRawTime || '').match(/T(\d{2})/);
+    return m ? Number(m[1]) : new Date().getHours();
+  }
+
   function compassLabel(deg) {
     const n = Number(deg);
     if (!Number.isFinite(n)) return '—';
@@ -1180,6 +1192,31 @@
     return rem === 0 ? `${d}d` : `${d}d ${rem}h`;
   }
 
+  function formatDaylightCountdown(label, hours) {
+    const mins = Math.max(0, Math.round(hours * 60));
+    if (mins < 2) return `${label} now`;
+    if (mins < 60) return `${label} in ${mins}m`;
+    return `${label} in ${hoursFromNowLabel(hours)}`;
+  }
+
+  function formatHeroSummary(active, af) {
+    const snowArr = Array.isArray(af?.snowIn) ? af.snowIn : [];
+    const curSnow = Number(snowArr[0] ?? 0);
+    const nextSnowHr = snowArr.findIndex(v => Number(v) >= 0.05);
+    const peakBlock = state.snowTimeline72h[active.resort.id]?.bestWindow;
+    const peakStartsInH = Math.max(0, (peakBlock?.blockIndex ?? 0) * 6);
+    if (curSnow >= 0.05) {
+      return `Snow is falling now — ${active.snow24}" expected over the next 24 hours.`;
+    }
+    if (nextSnowHr > 0) {
+      return `Fresh snow starts in ${hoursFromNowLabel(nextSnowHr)} — ${active.totalSnow72}" expected over 72h${active.peakWindowSnow > 0 ? ` (${active.peakWindowSnow}" peak 6h)` : ''}.`;
+    }
+    if (peakBlock) {
+      return `Dry stretch ahead — best surface (${peakBlock.type}) ${peakStartsInH === 0 ? 'now' : `in ${hoursFromNowLabel(peakStartsInH)}`} at ${peakBlock.bandLabel}.`;
+    }
+    return `Dry stretch ahead — freezing level near ${active.avgFreezeFt.toLocaleString()} ft, winds ${active.avgWindMph} mph.`;
+  }
+
   function sunArcGeometry(nowHour) {
     const dayLen = SUNSET_HOUR - SUNRISE_HOUR;
     const t = Math.max(0, Math.min(1, (nowHour - SUNRISE_HOUR) / dayLen));
@@ -1202,11 +1239,14 @@
     if (vals.length < 2) return '';
     const min = Math.min(...vals);
     const max = Math.max(...vals);
+    const isFlat = max === min;
     const span = Math.max(0.01, max - min);
     const padY = 7;
     const pts = vals.map((v, i) => {
       const x = (i / (vals.length - 1)) * width;
-      const y = height - padY - ((v - min) / span) * (height - padY * 2);
+      const y = isFlat
+        ? height / 2
+        : height - padY - ((v - min) / span) * (height - padY * 2);
       return [Number(x.toFixed(2)), Number(y.toFixed(2))];
     });
     let d = `M ${pts[0][0]} ${pts[0][1]}`;
@@ -1219,14 +1259,15 @@
     }
     const area = `${d} L ${width} ${height} L 0 ${height} Z`;
     const last = pts[pts.length - 1];
+    const gradId = `awSparkFill-${++svgGradUid}`;
     return `<svg class="aw-sparkline" viewBox="0 0 ${width} ${height}" role="img" aria-hidden="true">
       <defs>
-        <linearGradient id="awSparkFill" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="${fill}" />
           <stop offset="100%" stop-color="rgba(0,0,0,0)" />
         </linearGradient>
       </defs>
-      <path d="${area}" fill="url(#awSparkFill)" class="aw-spark-area" />
+      <path d="${area}" fill="url(#${gradId})" class="aw-spark-area" />
       <path d="${d}" stroke="${stroke}" class="aw-spark-stroke" />
       <circle cx="${last[0]}" cy="${last[1]}" r="2.6" fill="#ffffff" stroke="rgba(0,0,0,0.25)" stroke-width="1" />
     </svg>`;
@@ -1260,20 +1301,22 @@
     const poly = ridge.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
     const inRange = freezeFt >= base && freezeFt <= summit;
     const freezeY = yFor(freezeFt).toFixed(1);
+    const labelY = Number(freezeY) < 20 ? Number(freezeY) + 10 : Number(freezeY) - 4;
     const freezeLine = inRange
-      ? `<line x1="0" y1="${freezeY}" x2="${w}" y2="${freezeY}" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3 4" opacity="0.85" />
-         <text x="${w - 2}" y="${Number(freezeY) - 4}" text-anchor="end" font-size="8" font-weight="600" fill="#fbbf24">Freezing level</text>`
+      ? `<line x1="0" y1="${freezeY}" x2="${w}" y2="${freezeY}" stroke="var(--aw-freeze-stroke, #fbbf24)" stroke-width="1" stroke-dasharray="3 4" opacity="0.9" />
+         <text x="${w - 2}" y="${labelY}" text-anchor="end" font-size="8" font-weight="600" fill="var(--aw-freeze-stroke, #fbbf24)">Freezing level</text>`
       : '';
 
     const midFt = (base + summit) / 2;
+    const gradId = `awRidgeFill-${++svgGradUid}`;
     return `<svg viewBox="0 0 ${w} ${h}" class="w-full" style="height:94px" role="img" aria-label="Elevation profile of ${escapeHtml(resort.shortName)} with freezing level">
       <defs>
-        <linearGradient id="awRidgeFill" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="rgba(148,190,232,0.5)" />
           <stop offset="100%" stop-color="rgba(148,190,232,0.06)" />
         </linearGradient>
       </defs>
-      <polygon points="${poly}" fill="url(#awRidgeFill)" stroke="rgba(148,190,232,0.55)" stroke-width="1" stroke-linejoin="round" />
+      <polygon points="${poly}" fill="url(#${gradId})" stroke="rgba(148,190,232,0.55)" stroke-width="1" stroke-linejoin="round" />
       ${freezeLine}
       <text x="${padX}" y="${h - 1}" font-size="8" fill="currentColor" opacity="0.55">${base.toLocaleString()} ft</text>
       <text x="${w / 2}" y="${h - 1}" text-anchor="middle" font-size="8" fill="currentColor" opacity="0.55">${Math.round(midFt).toLocaleString()} ft</text>
@@ -1296,7 +1339,7 @@
       const dayPart = label.split(' ')[0] || '';
       const prevDayPart = h > 0 ? ((series.times[h - 1] || '').split(' ')[0] || '') : dayPart;
       if (h > 0 && dayPart && dayPart !== prevDayPart) {
-        items.push(`<div class="flex flex-col items-center justify-center px-2.5 border-l border-white/10 text-[10px] font-semibold uppercase tracking-wider aw-t-muted">${escapeHtml(dayPart)}</div>`);
+        items.push(`<div class="flex flex-col items-center justify-center px-2.5 border-l border-slate-900/15 dark:border-white/15 text-[10px] font-semibold uppercase tracking-wider aw-t-muted">${escapeHtml(dayPart)}</div>`);
       }
       const cond = getHourSnowCondition(active.resort.id, h, state.hourlyBand);
       const iconName = snowIconName(cond?.category || 'packed', cond?.isDaylight ?? true);
@@ -1307,7 +1350,7 @@
       const t = Math.round(series.tempF[h] ?? 0);
       const shortCond = cond?.shortLabel || cond?.type || '—';
       const isNow = h === 0;
-      const barPct = Math.max(4, Math.min(100, Math.round((s / peakSnow) * 100)));
+      const barPct = s > 0 ? Math.max(12, Math.min(100, Math.round((s / peakSnow) * 100))) : 0;
       const iconTint = cond?.category === 'blower' || cond?.category === 'dry' || cond?.category === 'fresh'
         ? 'text-sky-600 dark:text-sky-300'
         : cond?.category === 'wind'
@@ -1318,7 +1361,7 @@
               ? 'text-sky-700 dark:text-sky-200'
               : 'aw-t-muted';
       const tip = `${label}: ${cond?.type || '—'} | Temp ${t}°F, Snow ${s}", Wind ${series.windMph[h] ?? '—'} mph`;
-      items.push(`<div title="${escapeHtml(tip)}" class="flex flex-col items-center gap-1.5 w-[76px] shrink-0 px-1.5 py-2.5 rounded-2xl transition ${isNow ? 'bg-white/[0.1] ring-1 ring-white/15' : 'hover:bg-white/[0.05]'}">
+      items.push(`<div title="${escapeHtml(tip)}" class="flex flex-col items-center gap-1.5 w-[76px] shrink-0 px-1.5 py-2.5 rounded-2xl transition ${isNow ? 'bg-slate-900/10 ring-1 ring-slate-900/15 dark:bg-white/[0.1] dark:ring-white/15' : 'hover:bg-slate-900/5 dark:hover:bg-white/[0.05]'}">
         <span class="text-[11px] font-semibold tracking-wide ${isNow ? 'aw-t-white' : 'aw-t-muted'}">${isNow ? 'Now' : escapeHtml(formatShortHourLabel(label))}</span>
         <i data-lucide="${iconName}" class="w-[18px] h-[18px] ${iconTint}"></i>
         <span class="text-[15px] font-medium tabular-nums aw-t-white leading-none">${t}°</span>
@@ -1340,7 +1383,8 @@
     const curTemp = Math.round(f.tempF?.[0] ?? active.avgTempF);
     const curWind = Math.round(f.windMph?.[0] ?? active.avgWindMph);
     const curGust = Math.round(f.gustMph?.[0] ?? curWind);
-    const curDir = Math.round(Number(f.windDirDeg?.[0] ?? 225)) % 360;
+    const rawDir = Number(f.windDirDeg?.[0]);
+    const curDir = Number.isFinite(rawDir) ? ((Math.round(rawDir) % 360) + 360) % 360 : 225;
     const sc = scoreColor(active.composite);
     const adm = DANGER_META[Math.max(1, Math.min(5, Math.round(safeNum(active.maxAvy, 2, 1, 5))))] || DANGER_META[2];
 
@@ -1348,14 +1392,18 @@
     const scorePct = Math.max(4, Math.min(96, active.composite));
 
     /* 2 — Sun arc: daylight cycle + next powder window countdown */
-    const nowHour = Number(String(f.rawTimes?.[0] || '').match(/T(\d{2})/)?.[1] ?? new Date().getHours());
+    const nowHour = getCurrentPacificDecimalHour(f.rawTimes?.[0]);
     const arc = sunArcGeometry(nowHour);
     const bw = state.snowTimeline72h[rid]?.bestWindow;
     const bwStartH = Math.max(0, (bw?.blockIndex ?? 0) * 6);
-    const windowHeadline = bwStartH === 0 ? 'Active now' : `Opens in ${hoursFromNowLabel(bwStartH)}`;
+    const windowHeadline = !bw
+      ? 'Quiet stretch'
+      : bwStartH === 0
+        ? 'Active now'
+        : `Opens in ${hoursFromNowLabel(bwStartH)}`;
     const daylightText = arc.isDay
-      ? `Sunset in ${hoursFromNowLabel(arc.hoursToSunset)}`
-      : `Sunrise in ${hoursFromNowLabel(arc.hoursToSunrise)}`;
+      ? formatDaylightCountdown('Sunset', arc.hoursToSunset)
+      : formatDaylightCountdown('Sunrise', arc.hoursToSunrise);
 
     /* 3 — Compass: current wind + direction */
     /* 4 — Freezing level range slider along the resort's vertical */
@@ -1383,9 +1431,11 @@
     const tempSeries24 = (f.tempF || []).slice(0, 24).map(v => Number(v));
     const hasTemps = tempSeries24.length > 1 && tempSeries24.every(Number.isFinite);
     const snowTrend = next24 > following24 ? 'more' : next24 < following24 ? 'less' : 'the same as';
-    const insightText = next24 === following24
-      ? `${resort.shortName} holds steady: ${next24}" over the next 24 hours, the same as the following day. Freezing level near ${active.avgFreezeFt.toLocaleString()} ft.`
-      : `${resort.shortName} sees ${next24}" over the next 24 hours — ${snowTrend} than the following day's ${following24}". Freezing level near ${active.avgFreezeFt.toLocaleString()} ft.`;
+    const insightText = next24 === 0 && following24 === 0
+      ? `${resort.shortName} stays dry over the next 48 hours. Freezing level near ${active.avgFreezeFt.toLocaleString()} ft.`
+      : next24 === following24
+        ? `${resort.shortName} holds steady: ${next24}" over the next 24 hours, the same as the following day. Freezing level near ${active.avgFreezeFt.toLocaleString()} ft.`
+        : `${resort.shortName} sees ${next24}" over the next 24 hours — ${snowTrend} than the following day's ${following24}". Freezing level near ${active.avgFreezeFt.toLocaleString()} ft.`;
 
     el.innerHTML = `
       <!-- Module 1 · Powder Score range slider -->
@@ -1421,19 +1471,19 @@
           <svg viewBox="0 0 168 88" class="w-full aw-t-muted" style="height:82px" aria-hidden="true">
             <path d="M 22 74 A 62 62 0 0 1 146 74" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="1 6" stroke-linecap="round" opacity="0.4"/>
             <line x1="0" y1="74" x2="168" y2="74" stroke="currentColor" stroke-width="1" opacity="0.2"/>
-            <circle cx="${arc.x}" cy="${arc.y}" r="7" fill="rgba(251,191,36,0.22)"/>
-            <circle cx="${arc.x}" cy="${arc.y}" r="3.4" fill="#ffffff"/>
+            <circle cx="${arc.x}" cy="${arc.y}" r="7" fill="rgba(251,191,36,0.28)"/>
+            <circle cx="${arc.x}" cy="${arc.y}" r="3.4" fill="#fbbf24" stroke="#ffffff" stroke-width="1.4"/>
           </svg>
-          <div class="flex items-center justify-between text-[10px] tabular-nums aw-t-muted">
+          <div class="flex items-center justify-between gap-1 text-[10px] tabular-nums aw-t-muted">
             <span>${formatClockHour(SUNRISE_HOUR)}</span>
-            <span>${escapeHtml(daylightText)}</span>
             <span>${formatClockHour(SUNSET_HOUR)}</span>
           </div>
+          <div class="text-center text-[10px] tabular-nums aw-t-muted mt-0.5">${escapeHtml(daylightText)}</div>
         </div>
       </div>
 
       <!-- Module 3 · Wind — compass dial -->
-      <div class="aw-module col-span-1 lg:col-span-4">
+      <div class="aw-module col-span-2 lg:col-span-4">
         <div class="aw-module-head">
           <i data-lucide="wind" class="w-3.5 h-3.5"></i> Wind
         </div>
@@ -1452,8 +1502,8 @@
               <text x="9" y="47">W</text>
             </g>
             <g class="aw-compass-needle" style="transform:rotate(${curDir}deg)">
-              <line x1="44" y1="44" x2="44" y2="18" stroke="#7dd3fc" stroke-width="2.5" stroke-linecap="round"/>
-              <circle cx="44" cy="18" r="3" fill="#ffffff"/>
+              <line x1="44" y1="44" x2="44" y2="18" stroke="var(--aw-accent)" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="44" cy="18" r="3" fill="#ffffff" stroke="var(--aw-accent)" stroke-width="1.5"/>
             </g>
             <circle cx="44" cy="44" r="3" fill="currentColor" opacity="0.5"/>
           </svg>
@@ -1490,13 +1540,13 @@
         </div>
         <div class="flex items-end justify-between gap-3 flex-wrap">
           <div>
-            <div class="aw-module-value">${escapeHtml(adm.label)}</div>
+            <div class="aw-module-value aw-module-value--text">${escapeHtml(adm.label)}</div>
             <div class="aw-module-sub mt-1 truncate">${escapeHtml(resort.nwacZone.split('(')[0].trim())}</div>
           </div>
           <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
-            <div class="rounded-lg border py-1 ${uD.cls}"><span class="block opacity-75">Upper</span><span class="font-bold">${Math.round(safeNum(avy.upper, 2, 1, 5))}</span></div>
-            <div class="rounded-lg border py-1 ${mD.cls}"><span class="block opacity-75">Near</span><span class="font-bold">${Math.round(safeNum(avy.middle, 2, 1, 5))}</span></div>
-            <div class="rounded-lg border py-1 ${lD.cls}"><span class="block opacity-75">Below</span><span class="font-bold">${Math.round(safeNum(avy.lower, 2, 1, 5))}</span></div>
+            <div class="rounded-lg border px-2.5 py-1 ${uD.cls}"><span class="block opacity-75">Upper</span><span class="font-bold">${Math.round(safeNum(avy.upper, 2, 1, 5))}</span></div>
+            <div class="rounded-lg border px-2.5 py-1 ${mD.cls}"><span class="block opacity-75">Near</span><span class="font-bold">${Math.round(safeNum(avy.middle, 2, 1, 5))}</span></div>
+            <div class="rounded-lg border px-2.5 py-1 ${lD.cls}"><span class="block opacity-75">Below</span><span class="font-bold">${Math.round(safeNum(avy.lower, 2, 1, 5))}</span></div>
           </div>
         </div>
         <div class="space-y-1.5">
@@ -1865,12 +1915,7 @@
     const hiLoEl = document.getElementById('hero-hi-lo');
     if (hiLoEl) hiLoEl.textContent = `H:${hi24}°  L:${lo24}°  ·  72h Snow: ${active.totalSnow72}"`;
 
-    const peakBlock = state.snowTimeline72h[active.resort.id]?.bestWindow;
-    const peakStartsInH = Math.max(0, (peakBlock?.blockIndex ?? 0) * 6);
-    const summaryText = peakStartsInH === 0
-      ? `Snow is falling now — ${active.snow24}" expected over the next 24 hours.`
-      : `Fresh snow starts in ${hoursFromNowLabel(peakStartsInH)} — about ${active.peakWindowSnow}" in the peak window.`;
-    document.getElementById('best-window-summary').textContent = summaryText;
+    document.getElementById('best-window-summary').textContent = formatHeroSummary(active, af);
 
     const scorePillEl = document.getElementById('hero-score-pill');
     if (scorePillEl) {
@@ -2063,7 +2108,7 @@
       }
       const sumEl = document.getElementById('best-window-summary');
       if (sumEl) {
-        sumEl.textContent = `${isTop ? 'Highest-ranked' : `Ranked #${activeRank}`} 72-hour outlook: average freezing level ${active.avgFreezeFt.toLocaleString()} ft, winds ${active.avgWindMph} mph (${active.maxWindMph} mph peak).`;
+        sumEl.textContent = formatHeroSummary(active, state.forecasts[active.resort.id]);
       }
       const scorePillEl = document.getElementById('hero-score-pill');
       if (scorePillEl) {
@@ -2071,7 +2116,7 @@
           <span class="opacity-50">·</span>
           <span>${escapeHtml(sc.label)}</span>
           <span class="opacity-50 hidden sm:inline">·</span>
-          <span class="hidden sm:inline text-slate-600 dark:text-slate-300/80 font-medium">Peak 6h: ${escapeHtml(active.peakWindowLabel)}</span>`;
+          <span class="hidden sm:inline aw-t-muted font-medium">Peak 6h: ${escapeHtml(active.peakWindowLabel)}</span>`;
       }
 
       const bVal = document.getElementById('bento-score-val');
@@ -2084,7 +2129,7 @@
       const bDot = document.getElementById('bento-score-dot');
       if (bDot) bDot.style.left = `${Math.max(4, Math.min(96, active.composite))}%`;
       const bPeak = document.getElementById('bento-score-peak');
-      if (bPeak) bPeak.textContent = `Peak 6h: ${active.peakWindowLabel}`;
+      if (bPeak) bPeak.textContent = `Peak 6h · ${active.peakWindowLabel}`;
 
       const nw = normWeights(state.weights);
       state.tripSlots.forEach((rid, slotIdx) => {
@@ -3083,16 +3128,6 @@
         applyTheme(btn.getAttribute('data-theme-mode'), { persist: true, rerender: true });
       });
     });
-    if (window.matchMedia) {
-      const mq = window.matchMedia('(prefers-color-scheme: dark)');
-      const onSystemThemeChange = (e) => {
-        const saved = safeGet(STORAGE_KEY_THEME);
-        if (saved === 'light' || saved === 'dark') return;
-        applyTheme(e.matches ? 'dark' : 'light', { persist: false, rerender: true });
-      };
-      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onSystemThemeChange);
-      else if (typeof mq.addListener === 'function') mq.addListener(onSystemThemeChange);
-    }
     window.addEventListener('storage', (e) => {
       if (e.key === STORAGE_KEY_THEME) {
         applyTheme(resolveStoredTheme(), { persist: false, rerender: true });

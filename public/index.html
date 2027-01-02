@@ -13,7 +13,7 @@
         var saved = localStorage.getItem('pwf_theme_v2');
         var meta = document.querySelector('meta[name="color-scheme"]');
         var resolved = (saved === 'light' || saved === 'dark') ? saved : 'dark';
-        if (meta) meta.content = (saved === 'light' || saved === 'dark') ? saved : 'light dark';
+        if (meta) meta.content = resolved;
         document.documentElement.classList.toggle('dark', resolved === 'dark');
       } catch (e) {}
     })();
@@ -41,7 +41,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="/styles.css?v=6" />
+  <link rel="stylesheet" href="/styles.css?v=7" />
 </head>
 <body class="min-h-screen antialiased" data-sky="clear">
 
@@ -183,7 +183,7 @@
         <div id="hero-hi-lo" class="text-sm font-medium tabular-nums aw-t-muted">H:—°  L:—°</div>
 
         <!-- Poetic one-line status banner -->
-        <p id="best-window-summary" class="aw-banner mx-auto max-w-lg text-[13px] sm:text-sm leading-snug mt-2"></p>
+        <p id="best-window-summary" class="aw-banner mx-auto max-w-lg text-[13px] sm:text-sm leading-snug mt-2">Evaluating forecast…</p>
 
         <div class="flex items-center justify-center gap-2 flex-wrap pt-2">
           <span id="hero-score-pill" class="aw-chip"></span>
@@ -947,6 +947,6 @@
     <div>Backcountry travel carries avalanche risk. Verify <a href="https://nwac.us/forecasts/avalanche" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-300 hover:underline font-medium">nwac.us</a> &amp; <a href="https://wsdot.com/travel/real-time/mountainpasses/" target="_blank" rel="noopener noreferrer" class="text-sky-700 dark:text-sky-300 hover:underline font-medium">wsdot.com</a> before departing.</div>
   </footer>
 
-  <script nonce="__CSP_NONCE__" src="/app.js?v=7" defer></script>
+  <script nonce="__CSP_NONCE__" src="/app.js?v=8" defer></script>
 </body>
 </html>

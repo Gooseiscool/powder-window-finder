@@ -19,6 +19,7 @@
   --aw-seg-active: rgba(255, 255, 255, 0.94);
   --aw-seg-text: #0b1a2c;
   --aw-track-bg: rgba(15, 35, 66, 0.14);
+  --aw-freeze-stroke: #d97706;
   --scrollbar-thumb: rgba(15, 35, 66, 0.34);
   --scrollbar-track: rgba(15, 35, 66, 0.06);
   accent-color: #0071e3;
@@ -52,6 +53,7 @@ html.dark {
   --aw-seg-active: rgba(255, 255, 255, 0.22);
   --aw-seg-text: #ffffff;
   --aw-track-bg: rgba(255, 255, 255, 0.16);
+  --aw-freeze-stroke: #fbbf24;
   --scrollbar-thumb: rgba(226, 232, 240, 0.38);
   --scrollbar-track: rgba(255, 255, 255, 0.06);
   accent-color: #38bdf8;
@@ -326,13 +328,17 @@ html.dark select option {
 .aw-banner {
   display: inline-block;
   padding: 7px 16px;
-  border-radius: 9999px;
+  border-radius: 18px;
   background: var(--aw-glass-bg);
   border: 1px solid var(--aw-glass-border);
   box-shadow: var(--aw-glass-shadow);
   backdrop-filter: var(--aw-glass-blur);
   -webkit-backdrop-filter: var(--aw-glass-blur);
   color: var(--aw-text);
+}
+
+.aw-banner:empty {
+  display: none;
 }
 
 /* Glass chips for hero actions */
@@ -597,6 +603,8 @@ html.dark .aw-day-pill:not(.active):hover .aw-day-circle {
 
 /* Hourly timeline sub-indicator bar */
 .aw-hour-bar {
+  display: flex;
+  align-items: flex-end;
   width: 3px;
   height: 26px;
   border-radius: 9999px;

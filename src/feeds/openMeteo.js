@@ -102,6 +102,7 @@ export async function fetchOpenMeteo(resorts) {
         windMph: (h.wind_speed_10m || []).slice(startIdx, endIdx).map(v => Number((v ?? 10).toFixed(1))),
         gustMph: (h.wind_gusts_10m || []).slice(startIdx, endIdx).map(v => Number((v ?? 15).toFixed(1))),
         windDirDeg: (h.wind_direction_10m || []).slice(startIdx, endIdx).map(v => {
+          if (v == null || v === '') return 225;
           const n = Number(v);
           return Number.isFinite(n) ? ((Math.round(n) % 360) + 360) % 360 : 225;
         }),
